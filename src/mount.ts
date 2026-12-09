@@ -1,7 +1,18 @@
-import { createElement, useEffect, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { RunnerWatcherApp } from './app.tsx';
-import { getBadgeSnapshot, subscribeBadge, type BadgeSnapshot } from './badge-store.ts';
+import {
+  getBadgeSnapshot,
+  resolveNativeTabVisible,
+  startBadgeHeartbeat,
+  subscribeBadge,
+  type BadgeSnapshot,
+  type NativeTabInfo,
+  type UseTabInfoHook,
+} from './badge-store.ts';
+import { IconRunner } from './icons.tsx';
 import { ensureStyles } from './styles.ts';
+
+export { resolveNativeTabVisible, type NativeTabInfo, type UseTabInfoHook };
 
 export const TAB_ID = 'runner-watcher:tab';
 const NATIVE_ID = 'dsh-runner-watcher';
@@ -61,35 +72,23 @@ interface MountCtx {
 }
 
 function runnerIcon(size: number = 16): ReactNode {
-  return createElement(
-    'svg',
-    {
-      width: size,
-      height: size,
-      viewBox: '0 0 16 16',
-      fill: 'none',
-      'aria-hidden': true,
-      style: { flex: 'none', display: 'block' },
-    },
-    createElement('path', {
-      d: 'M8.5 2.5a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zM4.5 6.5l2-1.5 1.5 1.5 2.5-.5M6.5 8l-1.5 3.5-2.5 1M8 8l1.5 2 2.5-.5M9.5 10l1 3.5 2 .5',
-      stroke: 'currentColor',
-      strokeWidth: 1.3,
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
-    }),
-  );
+  return createElement(IconRunner, { size });
 }
 
 function GuideGlyph(props: { size?: number }): ReactNode {
   return runnerIcon(props.size ?? 16);
 }
 
-function NativeBody(): ReactNode {
-  return createElement(RunnerWatcherApp, { visible: true });
+/**
+ * Native right-sidebar tab body: consumes DSH `props.useTabInfo().tab.visible`
+ * via unconditional hook resolution so hidden/collapsed tabs pause polling & timers.
+ */
+export function NativeBody(props: { useTabInfo?: UseTabInfoHook }): ReactNode {
+  const visible = resolveNativeTabVisible(props?.useTabInfo);
+  return createElement(RunnerWatcherApp, { visible });
 }
 
-function formatBadgeText(snap: BadgeSnapshot): string {
+export function formatBadgeText(snap: BadgeSnapshot): string {
   if (!snap.loaded) return 'Runner';
   if (snap.total === 0) {
     return snap.activeJobs > 0 ? `Runner ▶${snap.activeJobs}` : 'Runner';
@@ -98,14 +97,12 @@ function formatBadgeText(snap: BadgeSnapshot): string {
   return snap.activeJobs > 0 ? `${base} ▶${snap.activeJobs}` : base;
 }
 
-/** Live sidebar tab title badge subscribing to RunnerGuard status updates. */
-function NativeTitle(): ReactNode {
-  const [snap, setSnap] = useState<BadgeSnapshot>(() => getBadgeSnapshot());
+/** Live sidebar tab title badge subscribing to RunnerWatcher status updates. */
+export function NativeTitle(): ReactNode {
+  const snap = useSyncExternalStore(subscribeBadge, getBadgeSnapshot, getBadgeSnapshot);
 
   useEffect(() => {
     ensureStyles();
-    setSnap(getBadgeSnapshot());
-    return subscribeBadge((next) => setSnap(next));
   }, []);
 
   const text = formatBadgeText(snap);
@@ -123,6 +120,10 @@ function NativeTitle(): ReactNode {
 
 export function mountRunnerWatcher(ctx: MountCtx): () => void {
   ensureStyles();
+
+  // Lightweight 60s background heartbeat keeps NativeTitle live before tab opens;
+  // automatically skipped while RunnerWatcherApp is mounted & visible.
+  const stopHeartbeat = startBadgeHeartbeat({ intervalMs: 60_000 });
 
   let form: 'none' | 'native' | 'sidebar' = 'none';
   let nativeDisposer: (() => void) | null = null;
@@ -293,6 +294,7 @@ export function mountRunnerWatcher(ctx: MountCtx): () => void {
   }
 
   return () => {
+    stopHeartbeat();
     nativeDisposer?.();
     nativeDisposer = null;
     seatDisposer?.();
