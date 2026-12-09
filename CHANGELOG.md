@@ -2,7 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## 未发布
+## [0.3.0] - 2026-12-08
+
+对齐 RunnerGuard 实时监控能力、兼容 DSH `0.2.2-rc.5` / `0.2.3-alpha.4`，并完成三批全量性能、双主题 UI 与运维管控升级。
+
+### 基础能力与历史 PR 合入
+- **RunnerGuard 能力全对齐 & DSH 0.2.3 安全加固**：新增原生 DSH 右侧栏监视面板与实时徽标、GitHub REST API ETag 304 同步、置顶进行中/排队中任务区与跨仓库 Recent Runs、2 次防抖离线告警；全路由声明 `auth: 'required'` + 回环与 `PeerScope` 校验（401/403/503），补齐 `SidebarRightGuideEntry.id` 与 `injected.effect` 热重载清理。
+- **合入历史特性**：远端 Windows+WSL 隧道 `wslDistro`（Closes #1 / #2）、单次 RTT 近实时批量探针 `api/live`（Closes #3 / #8）、看板卡片自适应列宽与断行（Closes #4 / #5）、看板本地时区渲染（Closes #6 / #7）、`busy → idle` 自动采集入库（Closes #9 / #10）。
 
 ### 性能与核心引擎（Batch 1）
 - **传输层安全与复用**：`execCapture` 新增 `maxStdoutBytes`（默认 16 MiB）防 OOM 截断与 `truncated` 标记；严格校验并 `shq` 转义 `docker exec` 容器名、`wslDistro` 与 `systemctl show` 单元名；非 Windows SSH 支持按用户 0700 目录自动开启 OpenSSH `ControlMaster=auto / ControlPersist=60` 连接复用（支持 `DSH_RUNNER_WATCHER_NO_SSH_MUX=1` 或 `spec.noMux` 关闭）。
