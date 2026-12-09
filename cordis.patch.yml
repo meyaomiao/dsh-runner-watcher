@@ -22,3 +22,22 @@
         rollingWindow: 6
         # Dashboard auto-refresh in seconds; 0 disables the meta refresh.
         refreshSeconds: 0
+        # Near-real-time runner status: the server refreshes an in-memory
+        # snapshot every N seconds and the dashboard patches it in place
+        # (no page reload). 0 disables the background timer.
+        liveIntervalSec: 10
+        # Ingest finished jobs automatically: the live tick sees a runner go
+        # busy -> idle and runs one collection (no discovery). Cooldown keeps
+        # a busy fleet from collecting on every tick.
+        autoCollectOnIdle: true
+        autoCollectCooldownSec: 600
+        # Skip `du` on `_work` directories when runners hold multi-GB caches.
+        skipWorkSize: false
+        # Optional GitHub live sync (auto-discovers runners, active/queued jobs,
+        # recent runs and offline/recovery alerts when a GitHub token is present).
+        githubLive: true
+        # pinnedRepos:
+        #   - owner/repo
+        # hostGroupRules:
+        #   - match: build-eu
+        #     group: EU Build Cluster

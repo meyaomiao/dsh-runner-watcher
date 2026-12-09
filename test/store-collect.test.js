@@ -5,11 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { analyze } from '../lib/core/analyze.js';
 import {
+  collectRunners,
   currentJobFromListener,
   parseCounter,
   parsePsLine,
   parseSystemdShow,
 } from '../lib/core/collect.js';
+import { defaultTransports } from '../lib/core/session.js';
 import { filterWindow, jobKey, loadJobs, upsertJobs } from '../lib/core/store.js';
 import { scoreJobs } from '../lib/core/score.js';
 
@@ -158,4 +160,50 @@ test('currentJobFromListener returns only an unfinished job', () => {
     '2026-09-13 02:18:31Z: Job Verify and package completed with result: Succeeded',
   ].join('\n');
   assert.equal(currentJobFromListener(finished), null);
+});
+
+test('defaultTransports reads optional server-deck.json and only adds WSL when tagged or configured', async () => {
+  await withTempDir(async (dir) => {
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(
+      path.join(dir, 'server-deck.json'),
+      JSON.stringify({
+        hosts: [
+          { name: 'win', host: '10.0.0.10', username: 'ci', auth: 'key', tags: [] },
+          { name: 'win-wsl', host: '10.0.0.11', username: 'ci', auth: 'key', tags: ['wsl'] },
+          { name: 'linux-ci', host: '10.0.0.12', username: 'ci', auth: 'key', wslDistro: 'Debian' },
+          { name: 'pw-host', host: '10.0.0.13', username: 'ci', auth: 'password' },
+        ],
+      }),
+      'utf8',
+    );
+    const specs = await defaultTransports({ runners: [] }, { dshHome: dir });
+    // Plain host named 'win' without wsl tag must NOT automatically get wslDistro
+    assert.ok(specs.some((s) => s.kind === 'ssh' && s.host === '10.0.0.10' && !s.wslDistro));
+    assert.ok(!specs.some((s) => s.kind === 'ssh' && s.host === '10.0.0.10' && s.wslDistro));
+    // Host tagged 'wsl' gets both plain SSH and WSL Ubuntu
+    assert.ok(specs.some((s) => s.kind === 'ssh' && s.host === '10.0.0.11' && s.wslDistro === 'Ubuntu'));
+    // Host with explicit wslDistro uses that distro
+    assert.ok(specs.some((s) => s.kind === 'ssh' && s.host === '10.0.0.12' && s.wslDistro === 'Debian'));
+    // Password-auth hosts are skipped
+    assert.ok(!specs.some((s) => s.kind === 'ssh' && s.host === '10.0.0.13'));
+  });
+});
+
+test('collectRunners supports skipWorkSize to bypass du on large _work directories', async () => {
+  await withTempDir(async (dir) => {
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    const install = path.join(dir, 'runner');
+    await mkdir(path.join(install, '_diag'), { recursive: true });
+    await mkdir(path.join(install, '_work'), { recursive: true });
+    await writeFile(path.join(install, '_work', 'big.bin'), 'x'.repeat(4096), 'utf8');
+    await writeFile(
+      path.join(install, '.runner'),
+      JSON.stringify({ agentId: 9, agentName: 'skip-test', gitHubUrl: 'https://github.com/acme/repo' }),
+      'utf8',
+    );
+    const reg = { runners: [{ id: 'r1', label: 'skip-test', enabled: true, transport: { kind: 'local', path: install } }] };
+    const skipped = await collectRunners(reg, { skipWorkSize: true });
+    assert.equal(skipped.snapshots[0].runner.work_bytes, 0);
+  });
 });

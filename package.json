@@ -1,7 +1,7 @@
 {
   "name": "dsh-runner-watcher",
   "version": "0.2.0",
-  "description": "DSH plugin: observe self-hosted GitHub Actions runners — import them yourself or let auto-discovery link them, then score reliability/speed/efficiency/stability (RPS) and chart the trend.",
+  "description": "DSH plugin: observe self-hosted GitHub Actions runners — import them yourself or let auto-discovery link them, track live jobs & offline alerts with RunnerGuard parity, score RPS, and chart trends.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -48,6 +48,8 @@
     "access": "public"
   },
   "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "typecheck": "tsc --noEmit",
     "test": "node --test",
     "cli": "node lib/cli.js",
     "smoke": "node scripts/smoke.mjs"
@@ -64,11 +66,24 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": ">=4"
+    "@deepseek-ai/cordis": ">=4",
+    "@deepseek-ai/dsh-host-webserver": ">=0.1.0-rc.8 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
       "optional": true
+    },
+    "@deepseek-ai/dsh-host-webserver": {
+      "optional": true
     }
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.25.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.8.0"
   }
 }

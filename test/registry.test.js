@@ -209,6 +209,27 @@ test('associateCandidates links a path-keyed entry by host+path', () => {
   assert.equal(registry.runners[0].identity.agentId, 27);
 });
 
+test('identityKey scopes agentId by githubUrl so cross-repo runners never collide', () => {
+  const k1 = identityKey({ agentId: 1, githubUrl: 'https://github.com/acme/repo-a' }, { kind: 'local' }, '/a');
+  const k2 = identityKey({ agentId: 1, githubUrl: 'https://github.com/acme/repo-b' }, { kind: 'local' }, '/b');
+  assert.notEqual(k1, k2);
+  assert.equal(k1, 'agent:https://github.com/acme/repo-a#1');
+  assert.equal(k2, 'agent:https://github.com/acme/repo-b#1');
+
+  const registry = defaultRegistry();
+  const a = addRunner(registry, {
+    transport: { kind: 'local', path: '/a' },
+    identity: { agentId: 1, agentName: 'r-a', githubUrl: 'https://github.com/acme/repo-a' },
+  });
+  const b = addRunner(registry, {
+    transport: { kind: 'local', path: '/b' },
+    identity: { agentId: 1, agentName: 'r-b', githubUrl: 'https://github.com/acme/repo-b' },
+  });
+  assert.equal(a.created, true);
+  assert.equal(b.created, true);
+  assert.equal(registry.runners.length, 2);
+});
+
 test('registry round-trips through disk and tolerates corruption', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'runner-watcher-reg-'));
   try {

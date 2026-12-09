@@ -33,6 +33,8 @@ Runners live in a **registry**, not in hard-coded paths.
 dsh-runner-watcher add --kind wsl   --distro Ubuntu --path /opt/actions-runner
 dsh-runner-watcher add --kind local --path /opt/actions-runner
 dsh-runner-watcher add --kind ssh   --host build-01 --user ci --path /home/ci/actions-runner
+# Remote Windows host routing commands into its WSL distro
+dsh-runner-watcher add --kind ssh   --host win-pc --user ci --wsl-distro Ubuntu --path /opt/actions-runner
 ```
 
 **Or auto-discover and auto-associate:**
@@ -85,11 +87,18 @@ dsh plugin --profile web add .
 
 The bundled `cordis.patch.yml` inserts the plugin into the tree — no manual patch editing. Restart dsh web and hard-refresh.
 
+## Native DSH Sidebar & Live Monitoring
+
+- **Compatibility**: DSH `0.2.1-rc.2`, `0.2.2-rc.5`, and `0.2.3-alpha.4` (official `sidebarRightTabs` + `betterSidebar` fallback; `auth: 'required'`, loopback enforcement, and DSH `0.2.3-alpha.2+` `PeerScope` validation).
+- **Live Sidebar Badge**: Tab title updates live (`Runner 10/10 ▶2`) with semantic status color dot.
+- **GitHub Live Sync (Optional, Zero-Quota ETag 304)**: Automatically discovers repo & org runners, active/queued self-hosted & GitHub-hosted jobs with weighted step progress, latest 15 cross-repo runs, dynamic 15s/60s polling, and 2-poll debounced offline/recovery alerts when `config.githubToken`, `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token` is available. Cleanly degrades to local/SSH-only mode when no token is present.
+- **Single-Roundtrip Live Probe + Auto-Collect**: Batched `livestatus` probe with process-evidence fallback (works on macOS/launchd) and optional `busy → idle` automatic job ingestion.
+
 ## Tools
 
 `runner_watcher_status`, `runner_watcher_list`, `runner_watcher_add`, `runner_watcher_remove`, `runner_watcher_discover`, `runner_watcher_adopt`, `runner_watcher_collect`, `runner_watcher_analyze`, `runner_watcher_dashboard`.
 
-The dashboard is served at `/dsh-runner-watcher` with JSON endpoints `api/status`, `api/analyze`, `api/registry`, `api/jobs`. `webServer` is an **optional** dependency: headless profiles still load the plugin and register its tools.
+The dashboard is served at `/dsh-runner-watcher` with JSON endpoints `GET api/status`, `POST api/refresh`, `GET api/live`, `GET api/analyze` (`?summary=1`), `GET api/jobs` (`?latest=1`), `GET api/insights`, `GET api/registry`, and `GET api/origin`. `webServer` is an **optional** dependency: headless profiles still load the plugin and register its tools.
 
 ## CLI
 
@@ -103,18 +112,19 @@ dsh-runner-watcher dashboard --open
 dsh-runner-watcher serve --port 8790
 ```
 
-## Privacy
+## Privacy & Security
 
-Reads `.runner`, `_diag`, process and systemd/cgroup data only. It never reads `.credentials`, never touches a token, and never calls the GitHub API.
+Local/SSH probes read `.runner`, `_diag`, process and systemd/cgroup data only, and never read `.credentials`. Optional GitHub live sync makes read-only GET requests to `api.github.com` with ETag 304 caching only when a token or `gh` CLI login is configured; without credentials it degrades silently to local/SSH-only mode. All HTTP routes enforce loopback-only access, `auth: 'required'`, and DSH `0.2.3-alpha.2+` owner `PeerScope` validation.
 
 ## Development
 
 ```bash
-node --test             # 64 unit tests: parsing, scoring, registry association, plugin contract
+pnpm install            # devDependencies for client bundle & typecheck (0 runtime deps)
+pnpm run build          # build src/ -> lib/client.js
+pnpm run typecheck      # tsc --noEmit
+node --test             # full unit test suite
 node scripts/smoke.mjs  # end-to-end over a synthetic runner install
 ```
-
-Zero runtime dependencies, no build step — `lib/` is the source.
 
 ## License
 

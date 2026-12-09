@@ -120,6 +120,27 @@ test('attachWorkers does not steal a worker from a different job name', () => {
   assert.equal(jobs.find((j) => j.name === 'Other job').step_count, undefined);
 });
 
+test('parseListenerJobs and parseWorkerLog support newer GitHub Runner log formats', () => {
+  const newerListener = [
+    '[2026-10-01 01:00:00Z INFO Listener] 2026-10-01 01:00:00Z: Job request 42 for plan p1 job j1 received: Build Release',
+    '[2026-10-01 01:02:30Z INFO Listener] 2026-10-01 01:02:30Z: finish job request for job j1 with result: Succeeded',
+  ].join('\n');
+  const jobs = parseListenerJobs(newerListener, { runner: 'r2' });
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].name, 'Build Release');
+  assert.equal(jobs[0].result, 'Succeeded');
+  assert.equal(jobs[0].duration_sec, 150);
+
+  const newerWorker = [
+    '[2026-10-01 01:00:01Z INFO Worker] job request message to worker for job 12345678-1234-1234-1234-123456789abc',
+    '  "jobDisplayName": "Build Release",',
+    '[2026-10-01 01:02:29Z INFO Worker] Raising job completed against run service',
+  ].join('\n');
+  const detail = parseWorkerLog(newerWorker, 'Worker_20261001-010001-utc.log');
+  assert.equal(detail.id, '12345678-1234-1234-1234-123456789abc');
+  assert.equal(detail.result, 'Succeeded');
+});
+
 test('mergeJob prefers final results and richer fields', () => {
   const merged = mergeJob(
     { name: 'x', started: '2026-09-13T02:13:31Z', finished: null, result: 'Running', duration_sec: null },

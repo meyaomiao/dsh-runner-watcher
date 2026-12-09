@@ -16,8 +16,12 @@ body { margin:0; font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans SC",s
 header { padding:28px 32px 8px; }
 h1 { margin:0 0 6px; font-size:28px; letter-spacing:.3px; }
 .sub { color:var(--muted); font-size:13px; }
-.wrap { padding:16px 32px 48px; display:grid; gap:16px; }
-.row { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
+.wrap { padding:16px 32px 48px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+.row { display:grid; gap:16px; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.row > * { min-width:0; }
+@media (max-width:1400px){ .row { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:960px){ .row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:600px){ .row { grid-template-columns:minmax(0,1fr); } }
 .card { background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01)); border:1px solid var(--line); border-radius:16px; padding:16px 18px; box-shadow:0 10px 30px rgba(0,0,0,.18); }
 .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
 .v { font-size:28px; font-weight:650; margin-top:6px; }
@@ -34,6 +38,7 @@ h1 { margin:0 0 6px; font-size:28px; letter-spacing:.3px; }
 .gradeD { background:rgba(251,146,60,.18); color:#fb923c; }
 .gradeF { background:rgba(255,107,122,.18); color:var(--bad); }
 table { width:100%; border-collapse:collapse; font-size:13px; }
+#registry, #names, #jobs { min-width:0; overflow-x:auto; }
 th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
 th { color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
 .bar { height:8px; background:#1c2740; border-radius:99px; overflow:hidden; }
@@ -62,13 +67,15 @@ h2 { margin:0 0 10px; font-size:16px; }
 .formula { font-size:12px; color:var(--muted); line-height:1.55; }
 .empty { border:1px dashed var(--line); border-radius:12px; padding:18px; }
 pre { background:#0d1424; border:1px solid var(--line); border-radius:10px; padding:10px 12px; overflow:auto; font-size:12px; margin:8px 0 0; }
+.small, .card p { overflow-wrap:anywhere; }
+.mono { word-break:break-all; }
 code { font-family:ui-monospace,Consolas,"SF Mono",monospace; }
 </style>
 </head>
 <body>
 <header>
   <h1>Runner Watcher</h1>
-  <div class="sub" id="meta"></div>
+  <div class="sub"><span id="meta"></span> <span id="live-ts"></span></div>
 </header>
 <div class="wrap">
   <div id="empty"></div>
@@ -96,7 +103,7 @@ code { font-family:ui-monospace,Consolas,"SF Mono",monospace; }
     <div id="names"></div>
   </div>
   <div class="card">
-    <h2>最近任务</h2>
+    <h2>最近任务 <span id="jobs-ts" class="small"></span></h2>
     <div id="jobs"></div>
   </div>
 </div>
@@ -144,7 +151,7 @@ const w = model.weights || {reliability:0.4,speed:0.25,efficiency:0.2,stability:
 const registry = DATA.registry || {runners: [], pending: []};
 const snapshots = snap.runners || [];
 
-$('meta').textContent = '生成于 ' + DATA.generated
+$('meta').textContent = '生成于 ' + fmtTs(DATA.generated)
   + ' · 窗口 ' + DATA.hours + ' 小时'
   + ' · 主机 ' + ((snap.host||{}).hostname || '-')
   + ' · 数据目录 ' + (DATA.dataDir || '-');
@@ -193,8 +200,8 @@ $('runners').innerHTML = snapshots.map((r) => {
   const job = r.current_job ? ('当前任务 ' + esc(r.current_job.name)) : '空闲';
   const rs = byRunner[r.label] || {};
   const id = r.identity || {};
-  return `<div class="card">
-    <div class="flex"><strong>${esc(r.label)}</strong> ${pill(r.state)} ${gradePill(rs.grade)}</div>
+  return `<div class="card" data-live-id="${esc(r.id)}">
+    <div class="flex"><strong>${esc(r.label)}</strong> <span data-live="state">${pill(r.state)}</span> ${gradePill(rs.grade)}</div>
     <div class="small">${esc(id.githubUrl||'')}</div>
     <div class="small mono">${esc(r.source||'')}</div>
     <p class="small">agent ${esc(id.agentName||'-')} #${esc(id.agentId ?? '-')} · pool ${esc(id.poolName||'-')} · 来源 ${esc(entry.addedBy||'-')}</p>
@@ -205,8 +212,8 @@ $('runners').innerHTML = snapshots.map((r) => {
       <div class="leg"><div class="k">效率</div><div class="v">${fmtN(rs.efficiency_avg,0)}</div></div>
       <div class="leg"><div class="k">稳定</div><div class="v">${fmtN(rs.stability,0)}</div></div>
     </div>
-    <p class="small">${job}</p>
-    <p class="small">cgroup 内存 ${fmtB(r.memory_current_bytes)} / 峰值 ${fmtB(r.memory_peak_bytes)}</p>
+    <p class="small" data-live="job">${job}</p>
+    <p class="small" data-live="mem">cgroup 内存 ${fmtB(r.memory_current_bytes)} / 峰值 ${fmtB(r.memory_peak_bytes)}</p>
     <div class="bar"><i style="width:${memPct.toFixed(1)}%"></i></div>
     <p class="small">CPU 累计 ${((r.cpu_usage_sec||0)/60).toFixed(1)} min · 进程 RSS ${fmtB(r.process_rss_bytes)} · _work ${fmtB(r.work_bytes)}</p>
     ${r.error ? '<p class="small bad">'+esc(r.error)+'</p>' : ''}
@@ -222,7 +229,7 @@ $('runners').innerHTML = snapshots.map((r) => {
 const regRows = (registry.runners||[]).map((r) => {
   const transport = r.transport || {};
   const t = transport.kind === 'wsl' ? ('wsl:' + (transport.distro||''))
-    : transport.kind === 'ssh' ? ('ssh:' + (transport.user?transport.user+'@':'') + (transport.host||''))
+    : transport.kind === 'ssh' ? ('ssh:' + (transport.user?transport.user+'@':'') + (transport.host||'') + (transport.wslDistro?`(wsl:${transport.wslDistro})`:''))
     : 'local';
   return `<tr>
     <td>${esc(r.label)}</td>
@@ -231,7 +238,7 @@ const regRows = (registry.runners||[]).map((r) => {
     <td>${esc(r.identity?.agentName||'-')} #${esc(r.identity?.agentId ?? '-')}</td>
     <td>${pill(r.state || (r.enabled===false?'disabled':'unknown'))}</td>
     <td>${esc(r.addedBy||'-')}</td>
-    <td class="small">${esc((r.lastSeenAt||'').replace('T',' ').replace(/\..*$/,''))}</td>
+    <td class="small">${esc(fmtTs(r.lastSeenAt))}</td>
   </tr>`;
 }).join('');
 const pendingRows = (registry.pending||[]).map((p) => `<tr>
@@ -241,7 +248,7 @@ const pendingRows = (registry.pending||[]).map((p) => `<tr>
     <td>${esc(p.identity?.agentName||'-')} #${esc(p.identity?.agentId ?? '-')}</td>
     <td><span class="pill busy">pending</span></td>
     <td class="small">${esc(p.via||'')}</td>
-    <td class="small">${esc((p.foundAt||'').replace('T',' ').replace(/\..*$/,''))}</td>
+    <td class="small">${esc(fmtTs(p.foundAt))}</td>
   </tr>`).join('');
 $('registry').innerHTML =
   (regRows
@@ -292,7 +299,12 @@ function parseTs(ts) {
   return isFinite(t) ? t : 0;
 }
 function fmtTs(ts) {
-  return String(ts||'').replace('T',' ').replace('Z','').slice(0,16);
+  const t = Date.parse(ts);
+  if (!Number.isFinite(t)) return String(ts||'');
+  const d = new Date(t);
+  const p = (x) => String(x).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate())
+    + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 
 const canvas = $('trend');
@@ -493,9 +505,66 @@ $('names').innerHTML = '<table><thead><tr><th>任务</th><th>次数</th><th>RPS<
   + '</tbody></table>';
 
 const jobs = DATA.jobs||[];
-$('jobs').innerHTML = '<table><thead><tr><th>开始</th><th>Runner</th><th>任务</th><th>结果</th><th>耗时</th><th>任务分</th><th>可靠</th><th>速度</th><th>效率</th><th>稳定</th><th>难度</th></tr></thead><tbody>'
-  + jobs.slice(0,80).map((j) => `<tr><td class="mono">${esc((j.started||'').replace('T',' ').replace('Z',''))}</td><td>${esc(j.runner||'')}</td><td>${esc(j.name||'')}</td><td>${resPill(j.result)}</td><td>${fmtS(j.duration_sec)}</td><td>${fmtN(j.job_score)} ${gradePill(j.job_grade)}</td><td>${fmtN(j.reliability,0)}</td><td>${fmtN(j.speed_score,0)}</td><td>${fmtN(j.efficiency,0)}</td><td>${fmtN(j.stability,0)}</td><td>${j.difficulty ?? '-'}</td></tr>`).join('')
-  + '</tbody></table>';
+function renderJobs(list) {
+  $('jobs').innerHTML = '<table><thead><tr><th>开始</th><th>Runner</th><th>任务</th><th>结果</th><th>耗时</th><th>任务分</th><th>可靠</th><th>速度</th><th>效率</th><th>稳定</th><th>难度</th></tr></thead><tbody>'
+    + (list||[]).slice(0,80).map((j) => `<tr><td class="mono">${esc(fmtTs(j.started))}</td><td>${esc(j.runner||'')}</td><td>${esc(j.name||'')}</td><td>${resPill(j.result)}</td><td>${fmtS(j.duration_sec)}</td><td>${fmtN(j.job_score)} ${gradePill(j.job_grade)}</td><td>${fmtN(j.reliability,0)}</td><td>${fmtN(j.speed_score,0)}</td><td>${fmtN(j.efficiency,0)}</td><td>${fmtN(j.stability,0)}</td><td>${j.difficulty ?? '-'}</td></tr>`).join('')
+    + '</tbody></table>';
+}
+renderJobs(jobs);
+
+// Near-real-time status: poll the server's pre-refreshed cache and patch the
+// runner cards in place. Nothing here ever reloads the page, and a failed or
+// hidden tick simply keeps what is on screen.
+const liveSec = Number(DATA.liveIntervalSec || 0);
+const LIVE_MS = liveSec > 0 ? Math.max(3, liveSec) * 1000 : 0;
+const liveTs = $('live-ts');
+const jobsTs = $('jobs-ts');
+let jobsSig = (DATA.jobs || []).length + ':' + (((DATA.jobs || [])[0] || {}).started || '');
+let seenCollectAt = null;
+async function refreshJobs() {
+  const res = await fetch('api/jobs', { cache: 'no-store' });
+  if (!res.ok) return;
+  const data = await res.json();
+  const list = data.jobs || [];
+  const sig = list.length + ':' + ((list[0] || {}).started || '');
+  if (sig === jobsSig) return;
+  jobsSig = sig;
+  renderJobs(list);
+}
+function applyLive(live) {
+  for (const r of (live && live.runners) || []) {
+    const root = document.querySelector('[data-live-id="' + CSS.escape(String(r.id)) + '"]');
+    if (!root) continue;
+    const stateEl = root.querySelector('[data-live="state"]');
+    if (stateEl) stateEl.innerHTML = pill(r.state || 'unknown');
+    const jobEl = root.querySelector('[data-live="job"]');
+    if (jobEl) jobEl.textContent = (r.state === 'busy' && r.job) ? ('当前任务 ' + r.job) : '空闲';
+    const memEl = root.querySelector('[data-live="mem"]');
+    if (memEl && r.memCurrent != null) memEl.textContent = 'cgroup 内存 ' + fmtB(r.memCurrent) + ' / 峰值 ' + fmtB(r.memPeak ?? 0);
+  }
+  if (liveTs && live && live.ts) liveTs.textContent = '· 状态更新于 ' + fmtTs(live.ts);
+  const auto = (live && live.autoCollect) || null;
+  if (jobsTs && auto) {
+    jobsTs.textContent = auto.lastAt
+      ? '· 任务表更新于 ' + fmtTs(auto.lastAt) + (auto.running ? '（采集进行中）' : '')
+      : (auto.enabled ? '· 等待任务结束触发采集' : '');
+  }
+  if (auto && auto.lastAt && auto.lastAt !== seenCollectAt) {
+    const first = seenCollectAt === null;
+    seenCollectAt = auto.lastAt;
+    if (!first) refreshJobs().catch(() => { /* keep the table on screen */ });
+  }
+}
+if (LIVE_MS > 0) {
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const res = await fetch('api/live', { cache: 'no-store' });
+      if (!res.ok) return;
+      applyLive(await res.json());
+    } catch { /* keep the previous state on screen */ }
+  }, LIVE_MS);
+}
 </script>
 </body>
 </html>

@@ -11,9 +11,9 @@
 ![node](https://img.shields.io/badge/node-%E2%89%A522-blue)
 ![deps](https://img.shields.io/badge/dependencies-0-brightgreen)
 
-*零运行时依赖、无构建步骤：`lib/` 就是源码，64 项单测 + 端到端冒烟全绿才发版。*
+*零运行时依赖：`lib/` 直接提供 Node 后端与已构建的侧栏客户端 bundle，单测 + 端到端冒烟全绿才发版。*
 
-**0.1.x** 首个公开版本：runner 注册表 + 身份关联 + RPS 评分 + 交互式看板。
+**0.2.x**：原生右侧栏监视面板（对齐 RunnerGuard 实时监控体验）+ ETag 304 零配额 GitHub 实时同步 + 离线防抖告警 + RPS 评分与洞察图表 + 交互式看板。
 
 </div>
 
@@ -31,17 +31,20 @@
 
 | 插件版本 | 状态 | 对应 DSH |
 |---|---|---|
-| **0.1.x**（当前主线） | ✅ | **0.1.5-rc.1 / 0.1.5-rc.2**（及之后的 0.1.5 线；用 `ctx.tools.register` + `webServer` 可选路由） |
+| **0.2.x**（当前主线） | ✅ | **DSH 0.2.1-rc.2 / 0.2.2-rc.5 / 0.2.3-alpha.4**（支持官方 `sidebarRightTabs` 右侧栏、`auth: 'required'` + `PeerScope` 校验及回环隔离；兼容 `0.1.5+` 与 `betterSidebar`） |
 
 Node **≥ 22.19**（CI 在 22 / 24 上跑）。
 
-### 本次升级功能变化
+### 核心升级亮点
 
-首个公开版本，能力清单见下方「核心能力」。三个设计取向值得先说：
-
-- **runner 是数据，不是路径**：注册表 + 身份关联，换目录不会多出一条。
-- **难度不进评分**：`difficulty` 只描述活有多重；被派重活不该让 runner 背锅。
-- **看板无副作用**：打开/刷新页面读落盘状态，不触发 runner 扫描。
+- **原生 DSH 右侧栏监视器（RunnerGuard 能力全对齐）**：
+  - **动态标签页徽标**：右侧栏标签页标题实时显示 `Runner 10/10 ▶2` 与语义状态圆点（绿全部在线 / 蓝运行中 / 橙部分离线 / 红全部离线）。
+  - **顶栏状态头与快捷控制**：状态摘要、账户与 GitHub API 剩余配额、立即刷新、全量重扫仓库、按主机 / 按仓库分组切换（`localStorage` 持久化）、离线/恢复通知开关（连续 2 次离线防抖 + 浏览器通知与站内吐司）。
+  - **独立置顶进行中 / 排队中任务区**：同时覆盖自托管与 GitHub 托管任务，展示加权进度条 `(已完成 + 进行中×0.45) / 总步骤`、实时耗时、可展开步骤状态与单步耗时，以及直达 GitHub 日志链接。
+  - **分组 Runner 卡片 + 跨仓库最近任务（Recent Runs）+ RPS 洞察**：按主机或仓库分组，自动剥离内置标签展示自定义标签与精简名，支持展开查看四维 RPS、日趋势/热力图/慢步骤洞察、SSH/cgroup 内存与 CPU 指标，以及「Runner 管理页 / 仓库 Actions」快捷入口与内嵌全量 HTML 看板。
+- **ETag 304 实时 GitHub 同步**：直连 GitHub REST API（并发上限 4，120 条有界 ETag 缓存命中 304 零配额消耗），自动解析 `config.githubToken` → `GITHUB_TOKEN` → `GH_TOKEN` → `gh auth token`（401 自动刷新重试），活跃时 15s / 空闲时 60s 动态轮询；无 Token 时静默降级为纯本地/SSH 探针模式。
+- **远端 Windows+WSL 隧道 & 近实时探针**：`ssh` 支持 `wslDistro`；单次 RTT 批量探针 `livestatus` 支持 macOS/launchd 进程回退与 `busy → idle` 自动采集入库。
+- **DSH 0.2.3 安全加固**：全部路由声明 `auth: 'required'`，严格校验回环来源（非回环 403）与 DSH `0.2.3-alpha.2+` `PeerScope`（过期 401、非 owner 403、畸形 503），同时无缝兼容 `0.2.1` / `0.2.2` 回环请求。
 
 ## ✨ 截图速览
 
@@ -63,6 +66,8 @@ runner 是一份注册表，两种方式随你选，也可以混用。
 dsh-runner-watcher add --kind wsl   --distro Ubuntu --path /opt/actions-runner
 dsh-runner-watcher add --kind local --path /opt/actions-runner
 dsh-runner-watcher add --kind ssh   --host build-01 --user ci --path /home/ci/actions-runner
+# Windows 主机：命令改道进它的 WSL 发行版执行（而不是落在 PowerShell 里）
+dsh-runner-watcher add --kind ssh   --host win-pc --user ci --wsl-distro Ubuntu --path /opt/actions-runner
 ```
 
 **方式二 · 自动发现 + 自动关联** —— 扫一遍主机，按身份接进注册表：
@@ -115,6 +120,8 @@ dsh-runner-watcher discover                                   # 不指定：本�
 | `wsl` | `systemctl show`（cgroup 内存/峰值/CPU/重启）+ `ps` | `<dir>/_diag` |
 | `ssh` | 同上（远端 POSIX 命令） | `<dir>/_diag` |
 
+`ssh` 传输可带 `wslDistro`（CLI `--wsl-distro`、工具 `wslDistro`、或 JSON spec）：目标为 Windows 主机时，命令经 `wsl.exe -d <发行版>` 以 base64 载荷在其 WSL 里执行——本机是 macOS/Linux 的 DSH 也能观测远端 Windows+WSL 的 runner。
+
 采集按**整段路径**匹配进程——`/opt/actions-runner` 不会认领 `/opt/actions-runner-2` 的进程与 cgroup 内存。某台 runner 失败只记一条 `error`，不中断整轮。
 
 ### 🛠 DSH 工具
@@ -131,7 +138,7 @@ dsh-runner-watcher discover                                   # 不指定：本�
 | `runner_watcher_analyze` | 只分析已存历史 |
 | `runner_watcher_dashboard` | 渲染 HTML 看板并返回路径 |
 
-Web 端在 `/dsh-runner-watcher` 提供看板，另有 JSON 接口 `api/status` / `api/analyze` / `api/registry` / `api/jobs`。`webServer` 是**可选**依赖：headless profile 里插件照常装载并注册工具，只是不挂路由。
+Web 端在 `/dsh-runner-watcher` 提供交互式看板，另有 JSON 接口：`GET api/status`、`POST api/refresh`、`GET api/live`、`GET api/analyze`（支持 `?summary=1`）、`GET api/jobs`（支持 `?latest=1`）、`GET api/insights`、`GET api/registry`、`GET api/origin`。`webServer` 是**可选**依赖：headless profile 里插件照常装载并注册工具，只是不挂路由。
 
 ## 📦 安装
 
@@ -193,40 +200,62 @@ dsh-runner-watcher serve --port 8790         # 只读看板
 | `autoAdopt` | `false` | 发现即接入，还是先落 pending |
 | `windowHours` | `168` | 分析窗口 |
 | `rollingWindow` | `6` | 一个 RPS 点覆盖多少次任务 |
-| `refreshSeconds` | `0` | 看板自动刷新间隔，0 关闭 |
+| `refreshSeconds` | `0` | 看板自动刷新间隔，0 关闭（整页 meta refresh） |
+| `liveIntervalSec` | `10` | 近实时 SSH/本地探针刷新间隔（秒），0 关闭；看板原地更新状态/内存/当前任务 |
+| `autoCollectOnIdle` | `true` | 探针发现 runner `busy → idle`（任务结束）时自动采集入库 |
+| `autoCollectCooldownSec` | `600` | 自动采集冷却（秒） |
+| `skipWorkSize` | `false` | 跳过 `_work` 的 `du` 统计（超大容量缓存目录可开启） |
+| `githubLive` | `true` | 检测到 GitHub Token / `gh` 登录时启用 ETag 304 实时云端状态、任务进度与离线告警；无 Token 时自动静默降级为纯本地/SSH 探针 |
+| `pinnedRepos` | `[]` | 额外固定关注的 `owner/repo` 列表 |
+| `hostGroupRules` | `[]` | 自定义主机分组规则 `[{ match, group }]` |
 
-## 🔐 隐私
+## 🔐 隐私与安全
 
-**只读** `.runner`、`_diag`、进程与 systemd/cgroup 数据。**不读** `.credentials`、不碰 token、**不调用 GitHub API**（免配额、可离线），也不向任何远端发送数据——全部留在本地状态目录。
-
-SSH 传输固定 `BatchMode=yes`：不接受密码提示，认证失败直接报错，不会挂住或静默降级。传进 shell 的路径一律单引号转义；脚本内容是代码里写死的固定字符串，不拼接用户提供的命令。
+- **本地/SSH 探针只读** `.runner`、`_diag`、进程与 systemd/cgroup 数据；**不读** `.credentials`。SSH 传输固定 `BatchMode=yes`，传进 shell 的路径一律单引号转义；超大日志自动首尾截断防止 OOM。
+- **可选 GitHub 实时同步**：仅当本机配置了 `config.githubToken`、`GITHUB_TOKEN`、`GH_TOKEN` 或 `gh auth login` 时才以只读 GET 访问 `https://api.github.com`（ETag 304 省配额），无凭证时自动降级为纯本地/SSH 模式，绝不报错阻塞。
+- **DSH 路由隔离**：所有 `/dsh-runner-watcher` 路由均声明 `auth: 'required'`，拒绝非回环来源，并在 DSH `0.2.3-alpha.2+` 下强制校验 `PeerScope`（`owner` 主体且会话未中止）。
 
 ## 🛠 开发
 
 ```bash
-node --test             # 64 项单测:解析 / 评分 / 注册表关联 / 存储 / 插件契约
-node scripts/smoke.mjs  # 端到端:造一个合成 runner 安装目录,走完 导入→去重→发现→关联→采集→幂等复采→分析→出图
+pnpm install            # 安装客户端构建与类型检查开发依赖（运行时仍为 0 依赖）
+pnpm run build          # 构建 DSH 右侧栏客户端 bundle (src/ -> lib/client.js)
+pnpm run typecheck      # TypeScript 类型检查
+node --test             # 全量单测：解析 / 评分 / 注册表 / 实时同步 / 探针 / DSH 0.2.3 安全契约
+node scripts/smoke.mjs  # 端到端冒烟
 node lib/cli.js --help  # CLI 自检
 ```
 
-零运行时依赖、无构建步骤，`lib/` 就是源码：
+运行时零依赖，后端 `lib/` 直接运行，右侧栏 UI 源码在 `src/` 并预编译输出到 `lib/client.js`：
 
 ```
+src/
+  client.ts           DSH 客户端入口（inject: ['slots']）
+  mount.ts            官方 sidebarRightTabs + betterSidebar 挂载与动态标题徽标
+  badge-store.ts      侧栏标题徽标实时状态订阅
+  app.tsx             RunnerGuard 对齐的右侧栏监视面板 + 内嵌看板
+  charts.tsx          轻量 SVG 趋势/热力图/步骤时间线组件
+  styles.ts           侧栏样式（自适应 DSH 主题变量）
+  types.ts            前端模型与分组/标题/耗时纯函数
 lib/
-  index.js            DSH 插件入口（工具 + 可选 web 路由）
+  index.js            DSH 宿主插件入口（工具 + 可选安全 web 路由）
+  client.js           预构建的 DSH 侧栏客户端 bundle
   cli.js              独立命令行
   core/
     paths.js          状态目录解析
-    transport.js      local / wsl / ssh 三种传输
-    registry.js       注册表 + 身份关联（项目的心脏）
+    transport.js      local / wsl / ssh(+wslDistro) / docker 传输与有界日志读取
+    registry.js       注册表 + 跨仓库身份关联
     discover.js       自动发现 + .runner 解析
     parse.js          Listener / Worker 日志解析
     score.js          RPS 评分模型
     store.js          JSONL 任务库（键去重）
-    collect.js        快照采集
+    collect.js        快照采集（超时保护 dirSize）
+    livestatus.js     单次 RTT 批量探针 + busy->idle 自动采集
+    github-live.js    ETag 304 GitHub 实时同步、加权进度、2次离线防抖
+    insights.js       侧栏图表预聚合
     analyze.js        聚合分析
     report.js         看板渲染
-  dashboard.html.tpl  无框架的看板模板（canvas 交互图）
+  dashboard.html.tpl  响应式自适应看板模板（本地时区 + 原地 live 更新）
 ```
 
 改仓库前先读 [CONTRIBUTING.md](./CONTRIBUTING.md)。设计与取舍见 [docs/design.md](./docs/design.md)，评分细节见 [docs/scoring.md](./docs/scoring.md)，接入说明见 [docs/runners.md](./docs/runners.md)。

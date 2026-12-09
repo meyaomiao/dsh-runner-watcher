@@ -16,24 +16,42 @@ import path from 'node:path';
 import { analyze } from '../lib/core/analyze.js';
 import { openSession } from '../lib/core/session.js';
 
+function fmtUtcSpace(ms) {
+  return new Date(ms).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function fmtUtcCompact(ms) {
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+}
+
+const BASE_MS = Math.floor((Date.now() - 3_600_000) / 1000) * 1000;
+const T_BOOT = BASE_MS - 600_000;
+const T_J1_START = BASE_MS;
+const T_J1_END = BASE_MS + 300_000;
+const T_J2_START = BASE_MS + 340_000;
+const T_J2_END = BASE_MS + 435_000;
+
 const LISTENER = [
-  '[2026-09-13 00:00:00Z INFO Listener] Version: 2.337.0',
-  '[2026-09-13 02:13:31Z INFO Terminal] WRITE LINE: 2026-09-13 02:13:31Z: Running job: Verify and package',
-  '[2026-09-13 02:18:31Z INFO Terminal] WRITE LINE: 2026-09-13 02:18:31Z: Job Verify and package completed with result: Succeeded',
-  '[2026-09-13 02:19:11Z INFO Terminal] WRITE LINE: 2026-09-13 02:19:11Z: Running job: Deploy selected components',
-  '[2026-09-13 02:20:46Z INFO Terminal] WRITE LINE: 2026-09-13 02:20:46Z: Job Deploy selected components completed with result: Failed',
+  `[${fmtUtcSpace(T_BOOT)} INFO Listener] Version: 2.337.0`,
+  `[${fmtUtcSpace(T_J1_START)} INFO Terminal] WRITE LINE: ${fmtUtcSpace(T_J1_START)}: Running job: Verify and package`,
+  `[${fmtUtcSpace(T_J1_END)} INFO Terminal] WRITE LINE: ${fmtUtcSpace(T_J1_END)}: Job Verify and package completed with result: Succeeded`,
+  `[${fmtUtcSpace(T_J2_START)} INFO Terminal] WRITE LINE: ${fmtUtcSpace(T_J2_START)}: Running job: Deploy selected components`,
+  `[${fmtUtcSpace(T_J2_END)} INFO Terminal] WRITE LINE: ${fmtUtcSpace(T_J2_END)}: Job Deploy selected components completed with result: Failed`,
 ].join('\n');
 
 const WORKER = [
-  "[2026-09-13 02:13:32Z INFO HostContext] Well known directory 'Root': '/runner'",
-  '[2026-09-13 02:13:32Z INFO JobRunner] Job ID 23fa391a-5d37-568f-946c-4201aecbcfcb',
+  `[${fmtUtcSpace(T_J1_START + 1000)} INFO HostContext] Well known directory 'Root': '/runner'`,
+  `[${fmtUtcSpace(T_J1_START + 1000)} INFO JobRunner] Job ID 23fa391a-5d37-568f-946c-4201aecbcfcb`,
   '  "jobDisplayName": "Verify and package",',
-  "[2026-09-13 02:13:33Z INFO StepsRunner] Processing step: DisplayName='Run actions/checkout@v5'",
-  "[2026-09-13 02:13:35Z INFO StepsRunner] No need for updating job result with current step result 'Succeeded'.",
-  '[2026-09-13 02:13:38Z INFO ProcessInvokerWrapper] Finished process 83699 with exit code 0, and elapsed time 00:00:03.0205632.',
-  '[2026-09-13 02:18:21Z INFO JobRunner] Job result after all job steps finish: Succeeded',
-  '[2026-09-13 02:18:31Z INFO Worker] Job completed.',
+  `[${fmtUtcSpace(T_J1_START + 2000)} INFO StepsRunner] Processing step: DisplayName='Run actions/checkout@v5'`,
+  `[${fmtUtcSpace(T_J1_START + 4000)} INFO StepsRunner] No need for updating job result with current step result 'Succeeded'.`,
+  `[${fmtUtcSpace(T_J1_START + 7000)} INFO ProcessInvokerWrapper] Finished process 83699 with exit code 0, and elapsed time 00:00:03.0205632.`,
+  `[${fmtUtcSpace(T_J1_END - 10_000)} INFO JobRunner] Job result after all job steps finish: Succeeded`,
+  `[${fmtUtcSpace(T_J1_END)} INFO Worker] Job completed.`,
 ].join('\n');
+
+const RUNNER_LOG_NAME = `Runner_${fmtUtcCompact(T_BOOT)}-utc.log`;
+const WORKER_LOG_NAME = `Worker_${fmtUtcCompact(T_J1_START + 1000)}-utc.log`;
 
 async function main() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'runner-watcher-smoke-'));
@@ -53,8 +71,8 @@ async function main() {
     }),
     'utf8',
   );
-  await fs.writeFile(path.join(diag, 'Runner_20260913-000000-utc.log'), LISTENER, 'utf8');
-  await fs.writeFile(path.join(diag, 'Worker_20260913-021332-utc.log'), WORKER, 'utf8');
+  await fs.writeFile(path.join(diag, RUNNER_LOG_NAME), LISTENER, 'utf8');
+  await fs.writeFile(path.join(diag, WORKER_LOG_NAME), WORKER, 'utf8');
 
   try {
     const session = await openSession({ dataDir, settings: { windowHours: 168, rollingWindow: 6 } });
