@@ -1,6 +1,15 @@
 export type GroupMode = 'byHost' | 'byRepo';
 export type TimeRange = '168' | '720' | '99999';
 export type StatusTone = 'ok' | 'running' | 'warn' | 'err' | 'muted';
+export type StatusFilter = 'all' | 'running' | 'offline';
+export type AlertKind =
+  | 'offline'
+  | 'recovered'
+  | 'queue_stuck'
+  | 'job_hung'
+  | 'work_dir_full'
+  | 'restart_spike';
+export type AlertSeverity = 'info' | 'warn' | 'error';
 
 export interface StepInfo {
   number?: number;
@@ -59,18 +68,28 @@ export interface ProbeInfo {
   error?: string | null;
 }
 
+export interface RunnerTransportInfo {
+  kind?: string;
+  host?: string;
+  user?: string;
+  port?: number;
+  identityFile?: string;
+  distro?: string;
+  wslDistro?: string;
+  container?: string;
+  path?: string;
+}
+
 export interface RunnerInfo {
   id: string;
   label: string;
   state: string;
   source?: string;
-  transport?: {
-    kind?: string;
-    host?: string;
-    distro?: string;
-    wslDistro?: string;
-    path?: string;
-  };
+  install_dir?: string;
+  tags?: string[];
+  addedBy?: string;
+  enabled?: boolean;
+  transport?: RunnerTransportInfo;
   identity?: {
     agentName?: string;
     agentId?: number;
@@ -159,11 +178,14 @@ export interface RecentRunRecord {
 export interface AlertRecord {
   id: string;
   seq: number;
-  kind: 'offline' | 'recovered';
-  runner_id: string;
-  runner_name: string;
-  scope: string;
-  host_group: string;
+  kind: AlertKind;
+  severity?: AlertSeverity;
+  message?: string;
+  runner_id?: string;
+  runner_name?: string;
+  job_id?: string | number;
+  scope?: string;
+  host_group?: string;
   at: string;
 }
 
@@ -243,6 +265,104 @@ export interface AnalysisData {
   }>;
 }
 
+export interface RunnerLogsFile {
+  name: string;
+  kind: 'listener' | 'worker';
+  lines: string[];
+}
+
+export interface RunnerLogsResponse {
+  ok: boolean;
+  id: string;
+  label: string;
+  files: RunnerLogsFile[];
+  truncated: boolean;
+  error?: string;
+}
+
+export interface RunnerRestartResponse {
+  ok: boolean;
+  id: string;
+  label: string;
+  method?: string;
+  output?: string;
+  error?: string;
+}
+
+export interface RunnerCleanWorkResponse {
+  ok: boolean;
+  id: string;
+  label: string;
+  freedBytes: number;
+  beforeBytes: number;
+  afterBytes: number;
+  error?: string;
+}
+
+export interface RunnerTroubleshootResponse {
+  ok: boolean;
+  id: string;
+  label: string;
+  aiSummary: string;
+  error?: string;
+}
+
+export interface PendingRunnerCandidate {
+  id: string;
+  label?: string;
+  path?: string;
+  via?: string;
+  foundAt?: string;
+  transport?: RunnerTransportInfo;
+  identity?: {
+    agentName?: string;
+    agentId?: number;
+    githubUrl?: string;
+    poolName?: string;
+  };
+}
+
+export interface RegistryResponse {
+  runners: RunnerInfo[];
+  pending: PendingRunnerCandidate[];
+}
+
+export interface DiscoverResponse {
+  ok: boolean;
+  candidates: PendingRunnerCandidate[];
+  association?: {
+    linked?: unknown[];
+    adopted?: unknown[];
+    pending?: PendingRunnerCandidate[];
+    missing?: unknown[];
+    conflicts?: unknown[];
+  };
+  errors?: Array<{ transport?: string; message?: string }>;
+  error?: string;
+}
+
+export interface HostGroupRule {
+  match: string;
+  group: string;
+}
+
+export interface AlertSettings {
+  queueStuckMin: number;
+  hungJobMultiplier: number;
+  workDirMaxGb: number;
+  restartSpikeThreshold: number;
+  webhookConfigured?: boolean;
+  webhookUrlMasked?: string;
+  webhookUrl?: string;
+}
+
+export interface RuntimeSettings {
+  pinnedRepos: string[];
+  hostGroupRules: HostGroupRule[];
+  selfHostedLabelPatterns: string[];
+  alerts: AlertSettings;
+}
+
 export function isRunnerOnline(r: RunnerInfo): boolean {
   if (r.github) return r.github.status === 'online';
   if (r.state === 'offline' || r.state === 'missing' || r.state === 'error' || r.state === 'failed') return false;
@@ -252,6 +372,12 @@ export function isRunnerOnline(r: RunnerInfo): boolean {
 export function isRunnerBusy(r: RunnerInfo): boolean {
   if (r.github) return r.github.status === 'online' && r.github.busy === true;
   return r.state === 'busy' || r.worker_running === true || Boolean(r.current_job);
+}
+
+export function isGithubOnlyRunner(r: RunnerInfo): boolean {
+  if (r.probe?.source === 'github-only') return true;
+  if (Array.isArray(r.tags) && r.tags.includes('github-only') && !r.transport?.path) return true;
+  return !r.transport?.path;
 }
 
 export function runnerScopeDisplay(r: RunnerInfo): string {
@@ -281,6 +407,54 @@ export function compactRunnerTitle(r: RunnerInfo, groupMode: GroupMode): string 
   return alreadyMentions ? name : `${name} (${scope})`;
 }
 
+export function findMatchedActiveJob(r: RunnerInfo, activeJobs: ActiveJobRecord[]): ActiveJobRecord | null {
+  const scopeFull = r.scope?.full_name?.toLowerCase();
+  const runnerId = r.github?.id ?? r.identity?.agentId;
+  const runnerName = r.github?.name ?? r.identity?.agentName ?? r.label;
+  return (
+    activeJobs.find((j) => {
+      if (r.scope?.kind === 'repo' && scopeFull && j.repo_full_name.toLowerCase() !== scopeFull) {
+        return false;
+      }
+      if (j.runner_id != null && runnerId != null && Number(j.runner_id) === Number(runnerId)) return true;
+      if (j.runner_name && runnerName && j.runner_name === runnerName) return true;
+      return false;
+    }) ?? null
+  );
+}
+
+export function filterRunners(
+  runners: RunnerInfo[],
+  query: string,
+  statusFilter: StatusFilter,
+  activeJobs: ActiveJobRecord[] = [],
+): RunnerInfo[] {
+  const q = query.trim().toLowerCase();
+  return runners.filter((r) => {
+    if (statusFilter === 'running') {
+      const busy = isRunnerBusy(r) || Boolean(findMatchedActiveJob(r, activeJobs));
+      if (!busy) return false;
+    } else if (statusFilter === 'offline') {
+      if (isRunnerOnline(r)) return false;
+    }
+    if (!q) return true;
+    const fields = [
+      r.label,
+      r.id,
+      r.identity?.agentName,
+      r.scope?.full_name,
+      r.scope?.display_name,
+      r.identity?.githubUrl,
+      r.host_group,
+      r.source,
+      r.os,
+      ...(r.custom_labels ?? []),
+      ...(r.labels ?? []),
+    ];
+    return fields.some((f) => typeof f === 'string' && f.toLowerCase().includes(q));
+  });
+}
+
 export function groupRunners(runners: RunnerInfo[], mode: GroupMode): Array<[string, RunnerInfo[]]> {
   const map = new Map<string, RunnerInfo[]>();
   for (const r of runners) {
@@ -293,6 +467,65 @@ export function groupRunners(runners: RunnerInfo[], mode: GroupMode): Array<[str
     else map.set(key, [r]);
   }
   return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+export function toggleSetItem<T>(prev: ReadonlySet<T>, item: T): Set<T> {
+  const next = new Set(prev);
+  if (next.has(item)) next.delete(item);
+  else next.add(item);
+  return next;
+}
+
+export function alertSeverity(alert: AlertRecord): AlertSeverity {
+  if (alert.severity === 'info' || alert.severity === 'warn' || alert.severity === 'error') {
+    return alert.severity;
+  }
+  if (alert.kind === 'offline' || alert.kind === 'job_hung') return 'error';
+  if (alert.kind === 'recovered') return 'info';
+  return 'warn';
+}
+
+export function alertKindLabel(kind: AlertKind | string): string {
+  switch (kind) {
+    case 'offline':
+      return '离线';
+    case 'recovered':
+      return '恢复';
+    case 'queue_stuck':
+      return '排队超时';
+    case 'job_hung':
+      return '任务卡死';
+    case 'work_dir_full':
+      return '_work 偏大';
+    case 'restart_spike':
+      return '重启飙升';
+    default:
+      return String(kind || '告警');
+  }
+}
+
+export function alertMessage(alert: AlertRecord): string {
+  if (typeof alert.message === 'string' && alert.message.trim()) {
+    return alert.message.trim();
+  }
+  const who = alert.runner_name || alert.runner_id || 'Runner';
+  const scopeSuffix = alert.scope ? `（${alert.scope}）` : '';
+  switch (alert.kind) {
+    case 'offline':
+      return `${who}${scopeSuffix} 已离线`;
+    case 'recovered':
+      return `${who}${scopeSuffix} 已恢复在线`;
+    case 'queue_stuck':
+      return `${who}${scopeSuffix} 任务排队时间过长`;
+    case 'job_hung':
+      return `${who}${scopeSuffix} 任务执行疑似卡死`;
+    case 'work_dir_full':
+      return `${who}${scopeSuffix} _work 目录体积超阈值`;
+    case 'restart_spike':
+      return `${who}${scopeSuffix} 重启次数异常飙升`;
+    default:
+      return `${who}${scopeSuffix} 触发 ${alert.kind} 告警`;
+  }
 }
 
 export function computeSummary(

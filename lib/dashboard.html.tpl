@@ -5,77 +5,165 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 __REFRESH_META__
 <title>Runner Watcher · 自托管 Runner 观测</title>
+<script>
+(function(){
+  try {
+    var params = new URLSearchParams(location.search);
+    var q = params.get('theme');
+    var saved = localStorage.getItem('rw-dashboard-theme');
+    var theme = (q === 'light' || q === 'dark') ? q : (saved === 'light' || saved === 'dark') ? saved : '';
+    if (theme) document.documentElement.setAttribute('data-theme', theme);
+  } catch (e) {}
+})();
+</script>
 <style>
 :root {
-  --bg:#0b1020; --card:#141b2d; --ink:#e8eefc; --muted:#93a0bf; --line:#243049;
-  --ok:#3dd68c; --bad:#ff6b7a; --idle:#7aa2ff; --busy:#ffc857; --acc:#6ee7ff;
-  --rps:#7ee0c3; --rel:#7aa2ff; --spd:#ffc857; --eff:#c084fc; --stb:#fb923c;
+  --bg:#0b1020; --bg-glow:#1a2744; --card:#141b2d; --card-top:rgba(255,255,255,.035); --card-bot:rgba(255,255,255,.01);
+  --surface:#10182a; --code-bg:#0d1424; --bar-bg:#1c2740; --tip-bg:rgba(15,23,42,.95);
+  --ink:#e8eefc; --muted:#9aa8c7; --line:#243049;
+  --ok:#3dd68c; --ok-bg:rgba(61,214,140,.15);
+  --bad:#ff6b7a; --bad-bg:rgba(255,107,122,.15);
+  --idle:#7aa2ff; --idle-bg:rgba(122,162,255,.15);
+  --busy:#ffc857; --busy-bg:rgba(255,200,87,.18);
+  --off-bg:rgba(147,160,191,.14);
+  --acc:#6ee7ff;
+  --rps:#7ee0c3; --rps-bg:rgba(126,224,195,.20);
+  --rel:#7aa2ff; --spd:#ffc857; --eff:#c084fc; --stb:#fb923c; --stb-bg:rgba(251,146,60,.18);
+  --job-line:#94a3b8;
+  --plot-bg:rgba(15,23,42,.38); --grid:#243049; --axis:#9aa8c7; --crosshair:rgba(232,238,252,.38); --ring:#e8eefc;
+  --shadow:0 10px 30px rgba(0,0,0,.22);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg:#f6f8fa; --bg-glow:#e8f0fe; --card:#ffffff; --card-top:#ffffff; --card-bot:#fafbfd;
+    --surface:#f1f5f9; --code-bg:#f1f5f9; --bar-bg:#e2e8f0; --tip-bg:rgba(255,255,255,.97);
+    --ink:#1f2328; --muted:#4d5764; --line:#d8dee4;
+    --ok:#116329; --ok-bg:rgba(21,128,61,.11);
+    --bad:#991b1b; --bad-bg:rgba(185,28,28,.10);
+    --idle:#1d4ed8; --idle-bg:rgba(29,78,216,.10);
+    --busy:#854d0e; --busy-bg:rgba(180,83,9,.11);
+    --off-bg:rgba(77,87,100,.11);
+    --acc:#0369a1;
+    --rps:#0f766e; --rps-bg:rgba(15,118,110,.12);
+    --rel:#1d4ed8; --spd:#9a5b00; --eff:#6d28d9; --stb:#9a3412; --stb-bg:rgba(194,65,12,.11);
+    --job-line:#64748b;
+    --plot-bg:rgba(241,245,249,.75); --grid:#d8dee4; --axis:#4d5764; --crosshair:rgba(31,35,40,.35); --ring:#1f2328;
+    --shadow:0 4px 16px rgba(15,23,42,.07);
+  }
+}
+:root[data-theme="light"] {
+  --bg:#f6f8fa; --bg-glow:#e8f0fe; --card:#ffffff; --card-top:#ffffff; --card-bot:#fafbfd;
+  --surface:#f1f5f9; --code-bg:#f1f5f9; --bar-bg:#e2e8f0; --tip-bg:rgba(255,255,255,.97);
+  --ink:#1f2328; --muted:#4d5764; --line:#d8dee4;
+  --ok:#116329; --ok-bg:rgba(21,128,61,.11);
+  --bad:#991b1b; --bad-bg:rgba(185,28,28,.10);
+  --idle:#1d4ed8; --idle-bg:rgba(29,78,216,.10);
+  --busy:#854d0e; --busy-bg:rgba(180,83,9,.11);
+  --off-bg:rgba(77,87,100,.11);
+  --acc:#0369a1;
+  --rps:#0f766e; --rps-bg:rgba(15,118,110,.12);
+  --rel:#1d4ed8; --spd:#9a5b00; --eff:#6d28d9; --stb:#9a3412; --stb-bg:rgba(194,65,12,.11);
+  --job-line:#64748b;
+  --plot-bg:rgba(241,245,249,.75); --grid:#d8dee4; --axis:#4d5764; --crosshair:rgba(31,35,40,.35); --ring:#1f2328;
+  --shadow:0 4px 16px rgba(15,23,42,.07);
 }
 * { box-sizing:border-box; }
-body { margin:0; font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans SC",sans-serif; background:radial-gradient(1200px 600px at 10% -10%,#1a2744 0%,var(--bg) 55%); color:var(--ink); }
-header { padding:28px 32px 8px; }
-h1 { margin:0 0 6px; font-size:28px; letter-spacing:.3px; }
+body {
+  margin:0;
+  font-family:"Segoe UI",system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
+  background:radial-gradient(1200px 600px at 10% -10%,var(--bg-glow) 0%,var(--bg) 55%);
+  background-color:var(--bg);
+  color:var(--ink);
+  min-height:100vh;
+}
+header { padding:24px 28px 8px; display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+h1 { margin:0 0 6px; font-size:26px; letter-spacing:.2px; color:var(--ink); }
 .sub { color:var(--muted); font-size:13px; }
-.wrap { padding:16px 32px 48px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+.theme-btn {
+  display:inline-flex; align-items:center; gap:6px;
+  border:1px solid var(--line); border-radius:999px;
+  background:var(--card); color:var(--ink);
+  padding:6px 12px; font-size:12px; font-weight:600; font-family:inherit;
+  cursor:pointer; box-shadow:var(--shadow);
+}
+.theme-btn:hover { border-color:var(--idle); color:var(--idle); }
+.theme-btn svg { flex:none; display:block; }
+.wrap { padding:14px 28px 44px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 .row { display:grid; gap:16px; grid-template-columns:repeat(4,minmax(0,1fr)); }
 .row > * { min-width:0; }
 @media (max-width:1400px){ .row { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:960px){ .row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media (max-width:600px){ .row { grid-template-columns:minmax(0,1fr); } }
-.card { background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01)); border:1px solid var(--line); border-radius:16px; padding:16px 18px; box-shadow:0 10px 30px rgba(0,0,0,.18); }
+@media (max-width:600px){
+  header { padding:16px 16px 6px; }
+  .wrap { padding:12px 16px 32px; gap:12px; }
+  .row { grid-template-columns:minmax(0,1fr); gap:12px; }
+  #kpis.row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .card { padding:12px 14px; border-radius:12px; }
+  .v { font-size:20px; }
+}
+.card {
+  background:linear-gradient(180deg,var(--card-top),var(--card-bot));
+  background-color:var(--card);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:16px 18px;
+  box-shadow:var(--shadow);
+}
 .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
-.v { font-size:28px; font-weight:650; margin-top:6px; }
+.v { font-size:26px; font-weight:650; margin-top:6px; color:var(--ink); font-variant-numeric:tabular-nums; }
 .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
-.ok { background:rgba(61,214,140,.15); color:var(--ok); }
-.bad { background:rgba(255,107,122,.15); color:var(--bad); }
-.idle { background:rgba(122,162,255,.15); color:var(--idle); }
-.busy { background:rgba(255,200,87,.18); color:var(--busy); }
-.off { background:rgba(147,160,191,.12); color:var(--muted); }
-.gradeS { background:rgba(126,224,195,.2); color:#7ee0c3; }
-.gradeA { background:rgba(61,214,140,.18); color:var(--ok); }
-.gradeB { background:rgba(122,162,255,.18); color:var(--idle); }
-.gradeC { background:rgba(255,200,87,.18); color:var(--busy); }
-.gradeD { background:rgba(251,146,60,.18); color:#fb923c; }
-.gradeF { background:rgba(255,107,122,.18); color:var(--bad); }
+.ok { background:var(--ok-bg); color:var(--ok); }
+.bad { background:var(--bad-bg); color:var(--bad); }
+.idle { background:var(--idle-bg); color:var(--idle); }
+.busy { background:var(--busy-bg); color:var(--busy); }
+.off { background:var(--off-bg); color:var(--muted); }
+.gradeS { background:var(--rps-bg); color:var(--rps); }
+.gradeA { background:var(--ok-bg); color:var(--ok); }
+.gradeB { background:var(--idle-bg); color:var(--idle); }
+.gradeC { background:var(--busy-bg); color:var(--busy); }
+.gradeD { background:var(--stb-bg); color:var(--stb); }
+.gradeF { background:var(--bad-bg); color:var(--bad); }
 table { width:100%; border-collapse:collapse; font-size:13px; }
 #registry, #names, #jobs { min-width:0; overflow-x:auto; }
-th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink); }
 th { color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
-.bar { height:8px; background:#1c2740; border-radius:99px; overflow:hidden; }
+.bar { height:8px; background:var(--bar-bg); border-radius:99px; overflow:hidden; }
 .bar>i { display:block; height:100%; background:linear-gradient(90deg,var(--acc),var(--ok)); }
 .muted { color:var(--muted); }
-.mono { font-family:ui-monospace,Consolas,"SF Mono",monospace; font-size:12px; }
+.mono { font-family:ui-monospace,Consolas,"SF Mono",monospace; font-size:12px; word-break:break-all; }
 .flex { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-h2 { margin:0 0 10px; font-size:16px; }
+h2 { margin:0 0 10px; font-size:16px; color:var(--ink); }
 .small { font-size:12px; color:var(--muted); }
 .chart-wrap { position:relative; width:100%; height:340px; }
 .chart-wrap canvas { width:100%; height:100%; display:block; cursor:crosshair; }
 .tip {
   position:absolute; pointer-events:none; min-width:220px; max-width:340px;
-  background:#0f172aee; border:1px solid var(--line); border-radius:10px;
+  background:var(--tip-bg); border:1px solid var(--line); border-radius:10px;
   padding:10px 12px; font-size:12px; line-height:1.45; display:none; z-index:5;
-  box-shadow:0 12px 28px rgba(0,0,0,.35);
+  color:var(--ink); box-shadow:var(--shadow);
 }
 .tip b { font-size:14px; }
 .legend { display:flex; gap:14px; flex-wrap:wrap; margin:8px 0 4px; font-size:12px; }
 .legend label { display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--muted); user-select:none; }
 .legend i { width:12px; height:3px; border-radius:2px; display:inline-block; }
 .legs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:10px; }
-.leg { background:#10182a; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+.leg { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
 .leg .k { font-size:10px; }
 .leg .v { font-size:18px; }
 .formula { font-size:12px; color:var(--muted); line-height:1.55; }
 .empty { border:1px dashed var(--line); border-radius:12px; padding:18px; }
-pre { background:#0d1424; border:1px solid var(--line); border-radius:10px; padding:10px 12px; overflow:auto; font-size:12px; margin:8px 0 0; }
+pre { background:var(--code-bg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; overflow:auto; font-size:12px; margin:8px 0 0; color:var(--ink); }
 .small, .card p { overflow-wrap:anywhere; }
-.mono { word-break:break-all; }
 code { font-family:ui-monospace,Consolas,"SF Mono",monospace; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Runner Watcher</h1>
-  <div class="sub"><span id="meta"></span> <span id="live-ts"></span></div>
+  <div>
+    <h1>Runner Watcher</h1>
+    <div class="sub"><span id="meta"></span> <span id="live-ts"></span></div>
+  </div>
+  <button type="button" id="themeToggle" class="theme-btn" aria-label="切换浅色或深色主题"></button>
 </header>
 <div class="wrap">
   <div id="empty"></div>
@@ -110,6 +198,26 @@ code { font-family:ui-monospace,Consolas,"SF Mono",monospace; }
 <script>
 const DATA = __PAYLOAD__;
 const $ = (id) => document.getElementById(id);
+
+function currentTheme() {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'light' || attr === 'dark') return attr;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+function cssVar(name, fallback) {
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return val || fallback;
+}
+function renderThemeButton() {
+  const btn = $('themeToggle');
+  if (!btn) return;
+  const isLight = currentTheme() === 'light';
+  const sunSvg = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>';
+  const moonSvg = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.6 5.6 0 1 0 7 7Z"/></svg>';
+  btn.innerHTML = (isLight ? moonSvg : sunSvg) + '<span>' + (isLight ? '深色' : '浅色') + '</span>';
+  btn.title = isLight ? '切换到深色主题' : '切换到浅色主题';
+}
+
 const fmtB = (n) => {
   n = Number(n||0);
   const u = ['B','KB','MB','GB','TB'];
@@ -150,6 +258,20 @@ const model = DATA.score_model || st.score_model || {};
 const w = model.weights || {reliability:0.4,speed:0.25,efficiency:0.2,stability:0.15};
 const registry = DATA.registry || {runners: [], pending: []};
 const snapshots = snap.runners || [];
+
+function parseTs(ts) {
+  if (!ts) return 0;
+  const t = Date.parse(String(ts).replace(' ','T'));
+  return isFinite(t) ? t : 0;
+}
+function fmtTs(ts) {
+  const t = Date.parse(ts);
+  if (!Number.isFinite(t)) return String(ts||'');
+  const d = new Date(t);
+  const p = (x) => String(x).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate())
+    + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
 
 $('meta').textContent = '生成于 ' + fmtTs(DATA.generated)
   + ' · 窗口 ' + DATA.hours + ' 小时'
@@ -260,28 +382,39 @@ $('registry').innerHTML =
     : '');
 
 const SERIES = {
-  score: {label:'综合 RPS', color:'#7ee0c3', width:2.6, key:'score', on:true},
-  reliability: {label:'可靠', color:'#7aa2ff', width:1.4, key:'reliability', on:true},
-  speed: {label:'速度', color:'#ffc857', width:1.4, key:'speed', on:true},
-  efficiency: {label:'效率', color:'#c084fc', width:1.4, key:'efficiency', on:false},
-  stability: {label:'稳定', color:'#fb923c', width:1.4, key:'stability', on:false},
-  job_score: {label:'当次任务分', color:'#94a3b8', width:1.2, key:'job_score', on:true, dash:[4,4]},
+  score: {label:'综合 RPS', colorVar:'--rps', width:2.6, key:'score', on:true},
+  reliability: {label:'可靠', colorVar:'--rel', width:1.4, key:'reliability', on:true},
+  speed: {label:'速度', colorVar:'--spd', width:1.4, key:'speed', on:true},
+  efficiency: {label:'效率', colorVar:'--eff', width:1.4, key:'efficiency', on:false},
+  stability: {label:'稳定', colorVar:'--stb', width:1.4, key:'stability', on:false},
+  job_score: {label:'当次任务分', colorVar:'--job-line', width:1.2, key:'job_score', on:true, dash:[4,4]},
 };
-const runnerColors = ['#38bdf8','#f472b6','#a3e635','#e879f9','#fbbf24','#34d399'];
+const runnerColorsDark = ['#38bdf8','#f472b6','#a3e635','#e879f9','#fbbf24','#34d399'];
+const runnerColorsLight = ['#0369a1','#be185d','#4d7c0f','#7e22ce','#a16207','#15803d'];
 let ri = 0;
 Object.keys(DATA.score_by_runner || {}).forEach((name) => {
+  const idx = ri++;
   SERIES['runner:' + name] = {
     label: name,
-    color: runnerColors[ri++ % runnerColors.length],
+    runnerColorIdx: idx,
     width: 1.6,
     key: 'score',
     on: false,
     points: DATA.score_by_runner[name],
   };
 });
-$('legend').innerHTML = Object.entries(SERIES).map(([id,s]) =>
-  `<label><input type="checkbox" data-id="${esc(id)}" ${s.on?'checked':''}/><i style="background:${s.color}"></i>${esc(s.label)}</label>`
-).join('');
+
+function seriesColor(s) {
+  if (s.colorVar) return cssVar(s.colorVar, '#7ee0c3');
+  const pal = currentTheme() === 'light' ? runnerColorsLight : runnerColorsDark;
+  return pal[(s.runnerColorIdx || 0) % pal.length];
+}
+function renderLegend() {
+  $('legend').innerHTML = Object.entries(SERIES).map(([id,s]) =>
+    `<label><input type="checkbox" data-id="${esc(id)}" ${s.on?'checked':''}/><i style="background:${seriesColor(s)}"></i>${esc(s.label)}</label>`
+  ).join('');
+}
+renderLegend();
 $('legend').addEventListener('change', (e) => {
   const id = e.target.getAttribute('data-id');
   if (id && SERIES[id]) { SERIES[id].on = e.target.checked; draw(); }
@@ -292,20 +425,6 @@ const last = points.length ? points[points.length-1] : null;
 $('scoreNow').textContent = last && last.score!=null
   ? ('当前 ' + last.score + ' ' + (last.grade || gradeOf(last.score)))
   : '暂无曲线';
-
-function parseTs(ts) {
-  if (!ts) return 0;
-  const t = Date.parse(String(ts).replace(' ','T'));
-  return isFinite(t) ? t : 0;
-}
-function fmtTs(ts) {
-  const t = Date.parse(ts);
-  if (!Number.isFinite(t)) return String(ts||'');
-  const d = new Date(t);
-  const p = (x) => String(x).padStart(2, '0');
-  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate())
-    + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-}
 
 const canvas = $('trend');
 const tip = $('tip');
@@ -352,15 +471,22 @@ function draw() {
   ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
   ctx.clearRect(0, 0, L.W, L.H);
   const n = points.length;
+  const isLight = currentTheme() === 'light';
 
-  const bands = [
+  const bands = isLight ? [
+    {y:90, c:'rgba(15,118,110,.07)'},
+    {y:80, c:'rgba(21,128,61,.05)'},
+    {y:70, c:'rgba(29,78,216,.04)'},
+    {y:60, c:'rgba(180,83,9,.04)'},
+    {y:50, c:'rgba(194,65,12,.04)'},
+  ] : [
     {y:90, c:'rgba(126,224,195,.08)'},
     {y:80, c:'rgba(61,214,140,.06)'},
     {y:70, c:'rgba(122,162,255,.05)'},
     {y:60, c:'rgba(255,200,87,.05)'},
     {y:50, c:'rgba(251,146,60,.05)'},
   ];
-  ctx.fillStyle = 'rgba(15,23,42,.35)';
+  ctx.fillStyle = cssVar('--plot-bg', isLight ? 'rgba(241,245,249,.75)' : 'rgba(15,23,42,.38)');
   ctx.fillRect(L.l, L.t, L.W-L.l-L.r, L.H-L.t-L.b);
   bands.forEach((b, i) => {
     const y1 = yOf(b.y, L);
@@ -369,19 +495,21 @@ function draw() {
     ctx.fillRect(L.l, y0, L.W-L.l-L.r, Math.max(0, y1-y0));
   });
 
-  ctx.strokeStyle = '#243049';
+  const gridColor = cssVar('--grid', '#243049');
+  const axisColor = cssVar('--axis', '#9aa8c7');
+  ctx.strokeStyle = gridColor;
   ctx.lineWidth = 1;
   ctx.font = '11px "Segoe UI", sans-serif';
   for (const v of [0,50,60,70,80,90,100]) {
     const y = yOf(v, L);
     ctx.beginPath(); ctx.moveTo(L.l, y); ctx.lineTo(L.W-L.r, y); ctx.stroke();
-    ctx.fillStyle = '#93a0bf';
+    ctx.fillStyle = axisColor;
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     ctx.fillText(String(v), L.l - 6, y);
   }
 
   if (!n) {
-    ctx.fillStyle = '#93a0bf';
+    ctx.fillStyle = axisColor;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '13px "Segoe UI", sans-serif';
     ctx.fillText('暂无已完成任务 —— 先运行 collect', L.W/2, L.H/2);
@@ -389,7 +517,7 @@ function draw() {
   }
 
   const ticks = Math.min(6, n);
-  ctx.fillStyle = '#93a0bf';
+  ctx.fillStyle = axisColor;
   ctx.font = '11px "Segoe UI", sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (let t = 0; t < ticks; t++) {
@@ -400,7 +528,7 @@ function draw() {
   function strokeSeries(s) {
     const src = s.points || points;
     ctx.beginPath();
-    ctx.strokeStyle = s.color;
+    ctx.strokeStyle = seriesColor(s);
     ctx.lineWidth = s.width;
     ctx.setLineDash(s.dash || []);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -425,12 +553,14 @@ function draw() {
   }
   Object.values(SERIES).forEach((s) => { if (s.on) strokeSeries(s); });
 
+  const okDot = cssVar('--rps', '#7ee0c3');
+  const badDot = cssVar('--bad', '#ff6b7a');
   if (SERIES.score.on) {
     for (let i = 0; i < n; i++) {
       if (points[i].score == null) continue;
       const x = xOf(i, n, L), y = yOf(points[i].score, L);
       ctx.beginPath();
-      ctx.fillStyle = (points[i].result === 'Succeeded' || points[i].result === 'Success') ? '#7ee0c3' : '#ff6b7a';
+      ctx.fillStyle = (points[i].result === 'Succeeded' || points[i].result === 'Success') ? okDot : badDot;
       ctx.arc(x, y, i === hoverIdx ? 5 : 3, 0, Math.PI*2);
       ctx.fill();
     }
@@ -438,7 +568,7 @@ function draw() {
 
   if (hoverIdx >= 0 && hoverIdx < n) {
     const x = xOf(hoverIdx, n, L);
-    ctx.strokeStyle = 'rgba(232,238,252,.35)';
+    ctx.strokeStyle = cssVar('--crosshair', 'rgba(232,238,252,.35)');
     ctx.lineWidth = 1;
     ctx.setLineDash([3,3]);
     ctx.beginPath(); ctx.moveTo(x, L.t); ctx.lineTo(x, L.H-L.b); ctx.stroke();
@@ -446,7 +576,7 @@ function draw() {
     const p = points[hoverIdx];
     if (p.score != null) {
       ctx.beginPath();
-      ctx.strokeStyle = '#e8eefc';
+      ctx.strokeStyle = cssVar('--ring', '#e8eefc');
       ctx.arc(x, yOf(p.score, L), 7, 0, Math.PI*2);
       ctx.stroke();
     }
@@ -496,6 +626,27 @@ canvas.addEventListener('mousemove', (e) => {
   showTip(idx, e.clientX, e.clientY);
 });
 canvas.addEventListener('mouseleave', () => { hoverIdx = -1; draw(); tip.style.display = 'none'; });
+
+$('themeToggle').addEventListener('click', () => {
+  const next = currentTheme() === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('rw-dashboard-theme', next); } catch (e) {}
+  renderThemeButton();
+  renderLegend();
+  draw();
+});
+if (window.matchMedia) {
+  const mq = window.matchMedia('(prefers-color-scheme: light)');
+  const onChange = () => {
+    if (!document.documentElement.getAttribute('data-theme')) {
+      renderThemeButton();
+      renderLegend();
+      draw();
+    }
+  };
+  if (mq.addEventListener) mq.addEventListener('change', onChange);
+}
+renderThemeButton();
 window.addEventListener('resize', resize);
 resize();
 
@@ -512,9 +663,6 @@ function renderJobs(list) {
 }
 renderJobs(jobs);
 
-// Near-real-time status: poll the server's pre-refreshed cache and patch the
-// runner cards in place. Nothing here ever reloads the page, and a failed or
-// hidden tick simply keeps what is on screen.
 const liveSec = Number(DATA.liveIntervalSec || 0);
 const LIVE_MS = liveSec > 0 ? Math.max(3, liveSec) * 1000 : 0;
 const liveTs = $('live-ts');
@@ -552,7 +700,7 @@ function applyLive(live) {
   if (auto && auto.lastAt && auto.lastAt !== seenCollectAt) {
     const first = seenCollectAt === null;
     seenCollectAt = auto.lastAt;
-    if (!first) refreshJobs().catch(() => { /* keep the table on screen */ });
+    if (!first) refreshJobs().catch(() => {});
   }
 }
 if (LIVE_MS > 0) {
@@ -562,7 +710,7 @@ if (LIVE_MS > 0) {
       const res = await fetch('api/live', { cache: 'no-store' });
       if (!res.ok) return;
       applyLive(await res.json());
-    } catch { /* keep the previous state on screen */ }
+    } catch {}
   }, LIVE_MS);
 }
 </script>
