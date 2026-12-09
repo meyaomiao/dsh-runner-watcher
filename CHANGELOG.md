@@ -2,6 +2,11 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.1] - 2026-12-08
+
+### 文档
+- 在 `README.md` 与 `README.en.md` 新增 DeepClub 深云双主题宣传横幅（自动适配 GitHub 明暗主题，中英文静态资源收录于 `docs/assets/`），并更新兼容表主线版本号至 `0.3.x`。
+
 ## [0.3.0] - 2026-12-08
 
 对齐 RunnerGuard 实时监控能力、兼容 DSH `0.2.2-rc.5` / `0.2.3-alpha.4`，并完成三批全量性能、双主题 UI 与运维管控升级。

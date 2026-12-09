@@ -1,6 +1,6 @@
 {
   "name": "dsh-runner-watcher",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "DSH plugin: observe self-hosted GitHub Actions runners — import them yourself or let auto-discovery link them, track live jobs & offline alerts with RunnerGuard parity, score RPS, and chart trends.",
   "type": "module",
   "license": "MIT",

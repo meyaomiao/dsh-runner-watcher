@@ -13,7 +13,21 @@
 
 ![dashboard](./docs/screenshots/dashboard.png)
 
-## 🤝 Partner: MIYUN
+## 🤝 Partners
+
+### DeepClub
+
+<a href="https://deepclub.net">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/deepclub-banner-en-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/deepclub-banner-en-light.png">
+    <img src="docs/assets/deepclub-banner-en-dark.png" alt="DeepClub · Unified LLM API Gateway deepclub.net" width="760">
+  </picture>
+</a>
+
+**[DeepClub](https://deepclub.net)** — Unified LLM API Gateway (`https://deepclub.net/v1`): one API key for frontier models (Claude Opus 5.5, GPT-6.2, Gemini 4, DeepSeek V4.1, GLM-5.3) with native OpenAI, Anthropic Messages, and Gemini endpoints, 100% intact thinking chains, zero prompt bloat, sub-second failover, pay-as-you-go & Zero Data Retention (ZDR).
+
+### MIYUN
 
 <a href="https://momotoken.win"><img src="docs/assets/miyun-banner.png" alt="MIYUN · multi-model AI API aggregation platform, momotoken.win" width="760"></a>
 

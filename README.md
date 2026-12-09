@@ -13,11 +13,25 @@
 
 *零运行时依赖：`lib/` 直接提供 Node 后端与已构建的侧栏客户端 bundle，单测 + 端到端冒烟全绿才发版。*
 
-**0.2.x**：原生右侧栏监视面板（对齐 RunnerGuard 实时监控体验）+ ETag 304 零配额 GitHub 实时同步 + 离线防抖告警 + RPS 评分与洞察图表 + 交互式看板。
+**0.3.x**：原生右侧栏监视面板（对齐 RunnerGuard 实时监控体验）+ ETag 304 零配额 GitHub 实时同步 + 离线/排队/卡死/磁盘/重启全维度告警 + 运维管控与 AI 排障工具 + 双主题交互式看板。
 
 </div>
 
-## 🤝 合作伙伴：米云
+## 🤝 合作伙伴
+
+### DeepClub 深云
+
+<a href="https://deepclub.net">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/deepclub-banner-zh-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/deepclub-banner-zh-light.png">
+    <img src="docs/assets/deepclub-banner-zh-dark.png" alt="DeepClub 深云 · 统一大模型 API 网关 deepclub.net" width="760">
+  </picture>
+</a>
+
+**[DeepClub 深云](https://deepclub.net)** —— 统一大模型 API 网关（`https://deepclub.net/v1`）：一把 API 密钥直连 Claude Opus 5.5、GPT-6.2、Gemini 4、DeepSeek V4.1、GLM-5.3；原生兼容 OpenAI、Anthropic Messages 与 Gemini 接口，100% 完整保留思维链、零系统提示词掺水、429 与故障秒级无感容灾，按量计费、零数据留存（ZDR）。
+
+### 米云 MIYUN
 
 <a href="https://momotoken.win"><img src="docs/assets/miyun-banner.png" alt="米云 MIYUN · 多模型 AI API 聚合平台 momotoken.win" width="760"></a>
 
@@ -31,7 +45,7 @@
 
 | 插件版本 | 状态 | 对应 DSH |
 |---|---|---|
-| **0.2.x**（当前主线） | ✅ | **DSH 0.2.1-rc.2 / 0.2.2-rc.5 / 0.2.3-alpha.4**（支持官方 `sidebarRightTabs` 右侧栏、`auth: 'required'` + `PeerScope` 校验及回环隔离；兼容 `0.1.5+` 与 `betterSidebar`） |
+| **0.3.x**（当前主线） | ✅ | **DSH 0.2.1-rc.2 / 0.2.2-rc.5 / 0.2.3-alpha.4**（支持官方 `sidebarRightTabs` 右侧栏、`auth: 'required'` + `PeerScope` 校验及回环隔离；兼容 `0.1.5+` 与 `betterSidebar`） |
 
 Node **≥ 22.19**（CI 在 22 / 24 上跑）。
 
