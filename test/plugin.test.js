@@ -137,6 +137,8 @@ test('apply registers the documented tools and dashboard route with auth: requir
       'runner_watcher_collect',
       'runner_watcher_analyze',
       'runner_watcher_dashboard',
+      'runner_watcher_live',
+      'runner_watcher_job_log',
     ];
     for (const tool of expected) assert.ok(tools.has(tool), `missing tool ${tool}`);
     assert.ok(tools.get('runner_watcher_add').parameters.properties.wslDistro, 'add tool exposes wslDistro');
