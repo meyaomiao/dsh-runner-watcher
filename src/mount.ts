@@ -15,6 +15,7 @@ interface NativeTabRegistry {
     priority?: 'extension' | 'builtin' | 'fallback';
     title: () => string;
     guide?: readonly {
+      id: string;
       order: number;
       title: () => string;
       description?: () => string;
@@ -35,6 +36,7 @@ interface SlotsLike {
 interface InjectedServices {
   get(name: 'sidebarRightTabs'): NativeTabRegistry | undefined;
   get(name: 'sidebarRight'): NativeSidebarRight | undefined;
+  effect?(fn: () => (() => void) | void, label?: string): void;
 }
 
 interface InnerBetterSidebarCtx {
@@ -166,6 +168,7 @@ export function mountRunnerWatcher(ctx: MountCtx): () => void {
           title: () => formatBadgeText(getBadgeSnapshot()),
           guide: [
             {
+              id: NATIVE_KIND,
               order: GUIDE_ORDER,
               title: () => 'Runner 监视',
               description: () => 'GitHub Actions Runner 在线状态、实时任务进度、离线告警与 RPS 评分',
@@ -209,7 +212,10 @@ export function mountRunnerWatcher(ctx: MountCtx): () => void {
           }
         };
 
-        nativeDisposer = (): void => {
+        let disposedNative = false;
+        const disposeNative = (): void => {
+          if (disposedNative) return;
+          disposedNative = true;
           for (const dispose of [...disposeSlots].reverse()) {
             try {
               dispose();
@@ -224,11 +230,16 @@ export function mountRunnerWatcher(ctx: MountCtx): () => void {
           }
           openNative = null;
           if (form === 'native') form = 'none';
+          if (nativeDisposer === disposeNative) nativeDisposer = null;
         };
+        nativeDisposer = disposeNative;
+        if (typeof injected.effect === 'function') {
+          injected.effect(() => disposeNative, 'runner-watcher: native right sidebar');
+        }
 
         (globalThis as Record<string, unknown>).__runnerWatcher = { open: openActiveTab };
 
-        return nativeDisposer;
+        return disposeNative;
       });
 
       if (typeof seat === 'function') {
