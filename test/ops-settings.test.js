@@ -470,6 +470,7 @@ test('validateWorkDirPath and validateSystemdUnit enforce strict path & shell bo
   assert.throws(() => validateWorkDirPath('relative/runner', '_work'), (e) => e?.status === 400);
 
   assert.equal(validateSystemdUnit('actions.runner.acme-demo.build-01.service'), 'actions.runner.acme-demo.build-01.service');
+  assert.throws(() => validateSystemdUnit('-leading-dash.service'), (e) => e?.status === 400);
   assert.throws(() => validateSystemdUnit('bad; rm -rf /.service'), (e) => e?.status === 400);
   assert.throws(() => validateSystemdUnit('../evil.service'), (e) => e?.status === 400);
 });
@@ -929,8 +930,46 @@ test('remote transport restart uses shq-escaped systemctl and remote clean-work 
     assert.equal(restarted.ok, true);
     assert.equal(restarted.method, 'systemd');
     assert.ok(
-      scripts.some((s) => s.includes("systemctl restart 'actions.runner.acme-demo.remote-01.service'")),
-      'systemctl restart must use shq-quoted unit',
+      scripts.some((s) => s.includes("systemctl restart -- 'actions.runner.acme-demo.remote-01.service'")),
+      'systemctl restart must use -- and shq-quoted unit',
+    );
+
+    // Without preset unit, systemd unit discovery must use whole-line -x grep
+    const discoveryScripts = [];
+    const noUnitSession = {
+      registry: {
+        runners: [
+          {
+            id: 'rn_remote_2',
+            label: 'remote-02',
+            transport: { kind: 'ssh', host: 'host', user: 'ci', path: '/opt/runner' },
+            identity: { agentId: 12, agentName: 'remote-02' },
+            enabled: true,
+            tags: [],
+          },
+        ],
+      },
+      pool: {
+        get: () => ({
+          kind: 'ssh',
+          isLocal: false,
+          async exists() { return false; },
+          async runScript(script) {
+            discoveryScripts.push(script);
+            if (script.includes('WorkingDirectory=')) {
+              return { code: 0, stdout: '/etc/systemd/system/actions.runner.acme-demo.remote-02.service\n', stderr: '' };
+            }
+            if (script.includes('systemctl restart')) return { code: 0, stdout: 'ok', stderr: '' };
+            return { code: 0, stdout: '', stderr: '' };
+          },
+        }),
+      },
+    };
+    const restartedByDiscover = await ops.restartRunner(noUnitSession, { id: 'rn_remote_2' });
+    assert.equal(restartedByDiscover.method, 'systemd');
+    assert.ok(
+      discoveryScripts.some((s) => s.includes("grep -l -F -x -- 'WorkingDirectory=/opt/runner'")),
+      'systemd WorkingDirectory grep must use -x whole-line match',
     );
 
     const cleaned = await ops.cleanRunnerWorkDir(fakeSession, { id: 'rn_remote_1', includeTool: false });
@@ -943,11 +982,58 @@ test('remote transport restart uses shq-escaped systemctl and remote clean-work 
       afterBytes: 1024,
     });
     assert.ok(
-      scripts.some((s) => s.includes('if [ -L ') && s.includes('"$real_install"/*')),
-      'remote clean-work must check symlinks and realpath containment',
+      scripts.some(
+        (s) =>
+          s.includes('if [ -L ') &&
+          s.includes('"$real_install"/*') &&
+          s.includes('if du -sb "$1" >/dev/null 2>&1; then'),
+      ),
+      'remote clean-work must check symlinks, realpath containment, and BSD/macOS-safe du fallback',
     );
 
-    // Reject shell injection in SSH/WSL/Docker registry add
+    // Execute the exact remote clean-work POSIX script via real /bin/sh on a temp dir to prove BSD/macOS du works
+    if (process.platform !== 'win32') {
+      const { execCapture } = await import('../lib/core/transport.js');
+      const realTmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rw-remote-clean-'));
+      try {
+        const fakeWork = path.join(realTmp, '_work');
+        await fs.mkdir(path.join(fakeWork, '_tool'), { recursive: true });
+        await fs.writeFile(path.join(fakeWork, '_tool', 'keep.bin'), 't'.repeat(8192), 'utf8');
+        await fs.writeFile(path.join(fakeWork, 'trash.bin'), 'x'.repeat(16384), 'utf8');
+        const realShellSession = {
+          registry: {
+            runners: [
+              {
+                id: 'rn_posix_sim',
+                label: 'posix-sim',
+                transport: { kind: 'ssh', host: 'host', path: realTmp },
+                identity: { workFolder: '_work' },
+                enabled: true,
+                tags: [],
+              },
+            ],
+          },
+          pool: {
+            get: () => ({
+              kind: 'ssh',
+              isLocal: false,
+              async readJson() { return { workFolder: '_work' }; },
+              async runScript(script, opts) {
+                return execCapture('/bin/sh', ['-c', script], opts);
+              },
+            }),
+          },
+        };
+        const simCleaned = await ops.cleanRunnerWorkDir(realShellSession, { id: 'rn_posix_sim', includeTool: false });
+        assert.ok(simCleaned.beforeBytes > 0, 'beforeBytes must be > 0 on macOS/Linux');
+        assert.ok(simCleaned.freedBytes > 0, 'freedBytes must be > 0 after deleting trash.bin');
+        assert.ok(simCleaned.afterBytes > 0, '_tool bytes preserved');
+      } finally {
+        await fs.rm(realTmp, { recursive: true, force: true });
+      }
+    }
+
+    // Reject shell injection and leading-dash option injection in SSH/WSL/Docker registry add
     const realSession = await openSession({ dataDir });
     await assert.rejects(
       () => ops.registryAdd(realSession, { kind: 'wsl', distro: 'Ubuntu;id', path: '/opt/runner' }),
@@ -959,6 +1045,26 @@ test('remote transport restart uses shq-escaped systemctl and remote clean-work 
     );
     await assert.rejects(
       () => ops.registryAdd(realSession, { kind: 'ssh', host: 'h1', wslDistro: 'Ubuntu|id', path: '/opt/runner' }),
+      (e) => e?.status === 400,
+    );
+    await assert.rejects(
+      () => ops.registryAdd(realSession, { kind: 'ssh', host: '-oProxyCommand=id', path: '/opt/runner' }),
+      (e) => e?.status === 400,
+    );
+    await assert.rejects(
+      () => ops.registryAdd(realSession, { kind: 'docker', container: 'c1', host: '-oBad', path: '/opt/runner' }),
+      (e) => e?.status === 400,
+    );
+    await assert.rejects(
+      () => ops.registryAdd(realSession, { kind: 'ssh', host: 'h1', identityFile: '-oBad', path: '/opt/runner' }),
+      (e) => e?.status === 400,
+    );
+    await assert.rejects(
+      () => ops.registryDiscover(realSession, { transports: ['{bad-json'] }),
+      (e) => e?.status === 400,
+    );
+    await assert.rejects(
+      () => ops.registryDiscover(realSession, { transports: ['ssh:'] }),
       (e) => e?.status === 400,
     );
   });
@@ -1019,5 +1125,59 @@ test('GET api/status merges persistent alerts evaluated from runner & job state'
     await invokeHandler(handler, { url: `${DASHBOARD_PATH}/api/alerts/clear`, method: 'POST' });
     const afterClear = await invokeHandler(handler, { url: `${DASHBOARD_PATH}/api/alerts` });
     assert.deepEqual(JSON.parse(afterClear.body).alerts, []);
+  });
+});
+
+test('POST api/registry/remove immediately hides removed runner from GET api/status even with stale last_state.json', async () => {
+  await withTempEnv(async ({ dataDir, install }) => {
+    const s = await openSession({ dataDir });
+    const { runner } = await s.addRunner({ transport: { kind: 'local', path: install } });
+
+    await fs.writeFile(
+      path.join(dataDir, 'last_state.json'),
+      JSON.stringify({
+        ts: '2026-12-09T05:00:00Z',
+        runners: [
+          {
+            id: runner.id,
+            label: runner.label,
+            transport: runner.transport,
+            state: 'idle',
+          },
+        ],
+        active_jobs: [],
+        recent_runs: [],
+        alerts: [],
+      }),
+      'utf8',
+    );
+
+    const { ctx, routes } = createMockCtx();
+    apply(ctx, { dataDir, githubLive: false });
+    const handler = routes[0].handler;
+
+    const before = JSON.parse((await invokeHandler(handler, { url: `${DASHBOARD_PATH}/api/status` })).body);
+    assert.equal(before.runners.length, 1);
+
+    const rmRes = await invokeHandler(handler, {
+      url: `${DASHBOARD_PATH}/api/registry/remove`,
+      method: 'POST',
+      body: { selector: runner.id },
+    });
+    assert.equal(rmRes.statusCode, 200);
+
+    const after = JSON.parse((await invokeHandler(handler, { url: `${DASHBOARD_PATH}/api/status` })).body);
+    assert.equal(after.runners.length, 0, 'removed runner must disappear from api/status immediately');
+
+    // Re-adding the same runner restores it immediately
+    const reAdd = await invokeHandler(handler, {
+      url: `${DASHBOARD_PATH}/api/registry/add`,
+      method: 'POST',
+      body: { kind: 'local', path: install },
+    });
+    assert.equal(reAdd.statusCode, 200);
+
+    const restored = JSON.parse((await invokeHandler(handler, { url: `${DASHBOARD_PATH}/api/status` })).body);
+    assert.equal(restored.runners.length, 1, 're-added runner must reappear immediately');
   });
 });
