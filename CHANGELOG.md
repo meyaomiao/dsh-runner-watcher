@@ -2,6 +2,28 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 未发布
+
+### 性能与核心引擎（Batch 1）
+- **传输层安全与复用**：`execCapture` 新增 `maxStdoutBytes`（默认 16 MiB）防 OOM 截断与 `truncated` 标记；严格校验并 `shq` 转义 `docker exec` 容器名、`wslDistro` 与 `systemctl show` 单元名；非 Windows SSH 支持按用户 0700 目录自动开启 OpenSSH `ControlMaster=auto / ControlPersist=60` 连接复用（支持 `DSH_RUNNER_WATCHER_NO_SSH_MUX=1` 或 `spec.noMux` 关闭）。
+- **近实时探针并发与退避**：`collectLiveStatus` 改为有界并发（上限 6）；`buildLiveStatusScript` 单主机仅执行一次 `ps -eo args`；新增 `createLiveBackoffTracker` 对离线/失败主机指数退避并在恢复后立即清零。
+- **增量日志采集与存储缓存**：`_diag` 采集基于 `<dataDir>/.collect_cache.json`（文件名 + 体积 + mtime）跳过未变化的历史日志并按主机去重进程查询；`loadJobs` / `loadJsonl` 增加 `(mtimeMs, size)` 内存缓存；`session.collect()` 新增节流版 `compactSnapshots` 防止 `snapshots.jsonl` 无限膨胀。
+- **持久化 ETag 与零冗余落盘**：`github-live` 持久化有界 120 条 `.github_etag.json` 缓存，内存维护 `lastState` 并在无实质变更时跳过 `last_state.json` 覆写；暴露 `getCachedState()` 与 `updateRuntimeConfig()` 供设置热生效。
+
+### 侧栏双主题、可见性门控与交互升级（Batch 2）
+- **可见性门控与低频徽标心跳**：原生右侧栏 `NativeBody` 接入 `useTabInfo().tab.visible`，侧栏隐藏/折叠时自动暂停高频轮询；主挂载层维护 60s 轻量徽标心跳并在面板可见时自动避让，确保未展开侧栏前标签徽标依然实时。
+- **渲染性能优化**：将 1Hz 任务耗时跳秒下沉到 `ActiveJobCard` 局部组件，顶层改为 30s 相对时间节拍；`POST /api/refresh` 直接消费返回的 `StatusPayload`，消除重复 `/api/status` 请求。
+- **明暗双主题与矢量图标**：补齐 Light / Dark 两套 `--rw-*` 语义变量（映射 DSH `--dsw-alias-*` + `[data-theme]` / `.light` / `.dark` / `prefers-color-scheme` 回退），明暗双主题正文对比度均 `>= 4.5:1`；全部零散 Emoji 替换为内联 SVG 图标；独立看板 `dashboard.html.tpl` 升级为明暗双主题并支持 `?theme=light|dark` 与页内切换。
+- **窄栏搜索筛选、分组折叠与多卡展开**：300–420px 窄栏零横向溢出；新增搜索框（匹配名称/仓库/主机组/标签）、状态筛选芯片（全部 / 运行中 / 离线）、`localStorage` 持久化分组折叠与多 Runner 同时展开对比。
+- **实时交互图表与持久化告警抽屉**：日趋势/热力图/近期条/微图升级为 `useMemo` 几何 + React 悬浮提示卡片；顶栏告警计数胶囊可打开告警历史抽屉并一键清空。
+
+### 运维控制、设置与 AI 排障工具（Batch 3）
+- **GitHub Actions 快捷控制**：新增 `POST api/actions/cancel` 与 `POST api/actions/rerun`（支持 `failedOnly`），复用 Token 解析与 401 自动刷新重试，严格校验 `owner/repo` 与正整数 `runId`，侧栏提供二次确认操作。
+- **自托管 Runner 运维**：新增 `GET api/runners/logs`（最新 Listener/Worker 日志尾部读取并自动脱敏 GitHub Token / Bearer / Authorization / `--token` / `--password` / `TOKEN=` / `SECRET=` / `PASSWORD=`）、`POST api/runners/restart`（安全转义 systemd / `svc.sh` / macOS `launchctl`）、`POST api/runners/clean-work`（忙碌时 `409` 拒绝、严格校验 `installDir` 内路径与符号链接防逃逸、默认保留 `_tool`）、`GET api/runners/troubleshoot`（一键生成 Markdown AI 排障摘要）。
+- **UI 注册表管理与运行时配置**：新增 `POST api/registry/{add,remove,discover,adopt}`（支持 `bindRunnerId` 原地将 `github-only` Runner 升级为可探测 Runner 并保留身份）；新增 `GET / PATCH api/settings`（持久化 `<dataDir>/settings.json`，Webhook 仅返回脱敏地址且强制 SSRF 校验，修改规则免重启热生效）。
+- **持久化增强告警引擎**：`<dataDir>/alerts.json`（最多保留 50 条）统一收敛 `offline`、`recovered`、`queue_stuck`、`job_hung`、`work_dir_full`、`restart_spike` 六类告警，支持去重冷却、非阻塞 5s Webhook 推送、`GET api/alerts`、`POST api/alerts/clear` 并合并进 `GET api/status`。
+- **新增 2 个 AI 工具**：`runner_watcher_live`（实时聚合状态、活跃/排队任务、近期运行、告警与 API 配额）与 `runner_watcher_job_log`（返回脱敏 `_diag` worker 尾部日志与 GitHub 失败步骤摘要）。
+
 ## [0.2.0] - 2026-10-19
 
 适配 DSH 0.2.1-rc.2 与 Web 仪表盘稳定性修复。

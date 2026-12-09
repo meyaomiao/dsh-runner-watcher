@@ -232,7 +232,14 @@ export function OpsDrawer(props: OpsDrawerProps): ReactNode {
       setSettingsFeedback(null);
       setDiscSummary(null);
     }
-  }, [open, initialTab, bindTarget?.id]);
+  }, [open, initialTab]);
+
+  useEffect(() => {
+    if (open && bindTarget?.id) {
+      setTab('registry');
+      setRegFeedback(null);
+    }
+  }, [open, bindTarget?.id]);
 
   const loadRegistry = async () => {
     setRegLoading(true);

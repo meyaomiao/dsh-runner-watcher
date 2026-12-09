@@ -1181,3 +1181,85 @@ test('POST api/registry/remove immediately hides removed runner from GET api/sta
     assert.equal(restored.runners.length, 1, 're-added runner must reappear immediately');
   });
 });
+
+test('integrated perf+ops wiring: PATCH api/settings hot-applies githubLive.updateRuntimeConfig and api/status uses getCachedState', async () => {
+  await withTempEnv(async ({ dataDir }) => {
+    const core = await import('../lib/core/index.js');
+    assert.equal(typeof core.createSettingsStore, 'function');
+    assert.equal(typeof core.createAlertsEngine, 'function');
+    assert.equal(typeof core.createOpsService, 'function');
+    assert.equal(typeof core.createOpsRouter, 'function');
+    assert.equal(typeof core.createLiveBackoffTracker, 'function');
+    assert.equal(typeof core.compactSnapshots, 'function');
+
+    const mockFetch = async (url) => {
+      const okJson = (data) => ({
+        status: 200,
+        headers: new Headers({ 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': '4990' }),
+        json: async () => data,
+        text: async () => JSON.stringify(data),
+      });
+      if (url.endsWith('/user')) return okJson({ login: 'octocat' });
+      if (url.endsWith('/user/orgs?per_page=100')) return okJson([]);
+      if (url.includes('/user/repos')) {
+        return okJson([{ full_name: 'acme/demo', name: 'demo', archived: false, disabled: false, pushed_at: new Date().toISOString() }]);
+      }
+      if (url.includes('/actions/runners')) {
+        return okJson({
+          runners: [
+            {
+              id: 77,
+              name: 'gpu-box-01',
+              os: 'Linux',
+              status: 'online',
+              busy: false,
+              labels: [{ name: 'self-hosted' }, { name: 'linux' }, { name: 'custom-gpu' }],
+            },
+          ],
+        });
+      }
+      if (url.includes('/actions/runs')) {
+        return okJson({ workflow_runs: [] });
+      }
+      return okJson({});
+    };
+
+    const { ctx, routes } = createMockCtx();
+    apply(ctx, {
+      dataDir,
+      githubLive: true,
+      githubToken: 'ghp_integration_tok_1234',
+      fetchImpl: mockFetch,
+    });
+    const handler = routes[0].handler;
+
+    // Initial manual refresh populates githubLive cachedState
+    const refreshRes = await invokeHandler(handler, {
+      url: `${DASHBOARD_PATH}/api/refresh`,
+      method: 'POST',
+      body: { forceDiscovery: true },
+    });
+    assert.equal(refreshRes.statusCode, 200);
+    const initial = JSON.parse(refreshRes.body);
+    assert.equal(initial.account_login, 'octocat');
+    assert.equal(initial.runners.length, 1);
+
+    // Hot-apply new hostGroupRules + pinnedRepos + selfHostedLabelPatterns via PATCH api/settings
+    const patchRes = await invokeHandler(handler, {
+      url: `${DASHBOARD_PATH}/api/settings`,
+      method: 'PATCH',
+      body: {
+        pinnedRepos: ['acme/pinned-repo'],
+        hostGroupRules: [{ match: 'gpu-box', group: 'AI GPU Farm' }],
+        selfHostedLabelPatterns: ['custom-gpu'],
+      },
+    });
+    assert.equal(patchRes.statusCode, 200);
+
+    // GET api/status immediately reflects the hot-applied hostGroupRules from in-memory cachedState
+    const statusRes = await invokeHandler(handler, { url: `${DASHBOARD_PATH}/api/status` });
+    assert.equal(statusRes.statusCode, 200);
+    const status = JSON.parse(statusRes.body);
+    assert.equal(status.runners[0].host_group, 'AI GPU Farm');
+  });
+});
